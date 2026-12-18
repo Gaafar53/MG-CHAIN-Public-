@@ -22,6 +22,8 @@ class PeerRuntimeError(RuntimeError):
 
 
 def _loopback_address(host):
+    if not isinstance(host, str) or not host:
+        raise PeerRuntimeError("A literal loopback IP address is required")
     try:
         address = ipaddress.ip_address(host)
     except ValueError as error:
