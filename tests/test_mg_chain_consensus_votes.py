@@ -244,5 +244,38 @@ class PhaseVoteJournalTests(unittest.TestCase):
                 block_hash=self.a, parent_hash=self.parent)
 
 
+    def test_same_prevote_with_different_valid_ecdsa_signature_is_idempotent(self):
+        import base64
+        import hashlib
+        import json
+        from mg_chain_consensus import ValidatorSet
+        from mg_chain_consensus_votes import DOMAIN, PrecommitGate, util
+
+        public_der = self.key.get_verifying_key().to_der()
+        identity = "mgp1-" + hashlib.sha256(public_der).hexdigest()
+        validator_set = ValidatorSet({identity: public_der})
+        gate = PrecommitGate(
+            validator_set, self.journal(), height=24, round_number=0,
+            block_hash=self.a, parent_hash=self.parent,
+        )
+        first = self.journal().sign_once(
+            self.key, height=24, round_number=0, phase="PREVOTE",
+            block_hash=self.a, parent_hash=self.parent,
+        )
+        unsigned = {key: value for key, value in first.items() if key != "signature"}
+        payload = DOMAIN + json.dumps(
+            unsigned, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        ).encode("ascii")
+        alternate = dict(first)
+        alternate["signature"] = base64.b64encode(self.key.sign(
+            payload, hashfunc=hashlib.sha256, sigencode=util.sigencode_der
+        )).decode("ascii")
+        self.assertNotEqual(first["signature"], alternate["signature"])
+        self.assertTrue(gate.add_prevote(first)["accepted"])
+        result = gate.add_prevote(alternate)
+        self.assertTrue(result["accepted"])
+        self.assertEqual(result["prevote_count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
