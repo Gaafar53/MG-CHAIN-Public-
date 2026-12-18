@@ -9,6 +9,7 @@ on:
       - "mg_chain_state.py"
       - "mg_chain_pipeline.py"
       - "mg_chain_store.py"
+      - "mg_chain_consensus.py"
       - "tests/**"
       - "requirements.txt"
       - ".github/workflows/python-tests.yml"
