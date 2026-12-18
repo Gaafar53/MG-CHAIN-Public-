@@ -7,12 +7,19 @@ that validators are independently operated. It never changes chain state.
 import base64
 import hashlib
 import json
+import re
 
 from ecdsa import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
 
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
 VOTE_DOMAIN = b"MG-CHAIN-CONSENSUS-VOTE-v1\x00"
+MAX_VALIDATORS = 1000
+MAX_VOTES = 1000
+MAX_PUBLIC_KEY_DER_BYTES = 1024
+MAX_SIGNATURE_B64_CHARS = 256
+HASH_RE = re.compile(r"^[0-9a-f]{64}$")
+PEER_ID_RE = re.compile(r"^mgp1-[0-9a-f]{64}$")
 VOTE_FIELDS = {
     "network", "chain_id", "height", "round", "block_hash",
     "parent_hash", "validator_id", "signature",
@@ -24,8 +31,15 @@ class CertificateError(ValueError):
 
 
 def validator_id(public_key_der):
-    if not isinstance(public_key_der, bytes) or not public_key_der:
-        raise CertificateError("Public key must be non-empty DER bytes")
+    if (not isinstance(public_key_der, bytes) or not public_key_der
+            or len(public_key_der) > MAX_PUBLIC_KEY_DER_BYTES):
+        raise CertificateError("Public key must be bounded non-empty DER bytes")
+    try:
+        key = VerifyingKey.from_der(public_key_der)
+    except (ValueError, TypeError) as error:
+        raise CertificateError("Invalid DER public key") from error
+    if key.curve != NIST256p or key.to_der() != public_key_der:
+        raise CertificateError("Public key must be canonical P-256 DER")
     return "mgp1-" + hashlib.sha256(public_key_der).hexdigest()
 
 
@@ -34,9 +48,11 @@ def _payload(height, round_number, block_hash, parent_hash, identity):
         raise CertificateError("Invalid block height")
     if isinstance(round_number, bool) or not isinstance(round_number, int) or round_number < 0:
         raise CertificateError("Invalid round")
-    for value in (block_hash, parent_hash, identity):
-        if not isinstance(value, str) or not value or len(value) > 256:
-            raise CertificateError("Invalid vote field")
+    if (not isinstance(block_hash, str) or not HASH_RE.fullmatch(block_hash)
+            or not isinstance(parent_hash, str) or not HASH_RE.fullmatch(parent_hash)):
+        raise CertificateError("Block hashes must be 32-byte lowercase hexadecimal values")
+    if not isinstance(identity, str) or not PEER_ID_RE.fullmatch(identity):
+        raise CertificateError("Invalid validator identity")
     body = {
         "network": NETWORK,
         "chain_id": CHAIN_ID,
@@ -87,22 +103,26 @@ def verify_certificate(votes, validator_public_keys, *, height, round_number,
     The return value is evidence only: finalized and canonical_chain_changed
     are always false.
     """
-    if not isinstance(validator_public_keys, dict) or not validator_public_keys:
-        raise CertificateError("Configured validator set is required")
-    if not isinstance(votes, list):
-        raise CertificateError("Votes must be a list")
+    if (not isinstance(validator_public_keys, dict) or not validator_public_keys
+            or len(validator_public_keys) > MAX_VALIDATORS):
+        raise CertificateError("Configured validator set is required and must be within limits")
+    if not isinstance(votes, list) or len(votes) > MAX_VOTES:
+        raise CertificateError("Votes must be a list within configured limits")
+    if len(votes) > len(validator_public_keys):
+        raise CertificateError("Vote count cannot exceed configured validator count")
     # Validate target fields before processing attacker-controlled vote objects.
     _payload(height, round_number, block_hash, parent_hash, "mgp1-target")
     quorum = quorum_size(len(validator_public_keys))
 
     for identity, der in validator_public_keys.items():
-        if not isinstance(identity, str) or not isinstance(der, bytes):
+        if (not isinstance(identity, str) or not PEER_ID_RE.fullmatch(identity)
+                or not isinstance(der, bytes) or len(der) > MAX_PUBLIC_KEY_DER_BYTES):
             raise CertificateError("Invalid configured validator entry")
         try:
             key = VerifyingKey.from_der(der)
         except (ValueError, TypeError) as error:
             raise CertificateError("Invalid configured public key") from error
-        if key.curve != NIST256p or validator_id(der) != identity:
+        if key.curve != NIST256p or key.to_der() != der or validator_id(der) != identity:
             raise CertificateError("Configured validator ID/key mismatch")
 
     seen = set()
@@ -120,7 +140,8 @@ def verify_certificate(votes, validator_public_keys, *, height, round_number,
                 or type(vote["round"]) is not int or vote["round"] != round_number
                 or vote["block_hash"] != block_hash
                 or vote["parent_hash"] != parent_hash
-                or not isinstance(vote["signature"], str)):
+                or not isinstance(vote["signature"], str)
+                or len(vote["signature"]) > MAX_SIGNATURE_B64_CHARS):
             raise CertificateError("Vote does not match certificate target")
         try:
             signature = base64.b64decode(vote["signature"], validate=True)
