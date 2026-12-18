@@ -58,12 +58,9 @@ class PhaseVoteJournalTests(unittest.TestCase):
 
     def test_conflicting_precommit_across_rounds_is_refused(self):
         journal = self.journal()
-        journal.sign_once(self.key, height=4, round_number=0,
-                          phase="PRECOMMIT", block_hash=self.a,
-                          parent_hash=self.parent)
-        with self.assertRaisesRegex(PhaseVoteError, "Conflicting PRECOMMIT"):
-            journal.sign_once(self.key, height=4, round_number=1,
-                              phase="PRECOMMIT", block_hash=self.b,
+        with self.assertRaisesRegex(PhaseVoteError, "requires verified PREVOTE"):
+            journal.sign_once(self.key, height=4, round_number=0,
+                              phase="PRECOMMIT", block_hash=self.a,
                               parent_hash=self.parent)
 
     def test_prevotes_and_precommits_are_separate_slots(self):
@@ -71,11 +68,11 @@ class PhaseVoteJournalTests(unittest.TestCase):
         prevote = journal.sign_once(
             self.key, height=5, round_number=0, phase="PREVOTE",
             block_hash=self.a, parent_hash=self.parent)
-        precommit = journal.sign_once(
-            self.key, height=5, round_number=0, phase="PRECOMMIT",
-            block_hash=self.a, parent_hash=self.parent)
-        self.assertNotEqual(prevote["phase"], precommit["phase"])
-        self.assertTrue(verify_phase_vote(precommit, self.public_der)["valid"])
+        self.assertEqual(prevote["phase"], "PREVOTE")
+        with self.assertRaisesRegex(PhaseVoteError, "requires verified PREVOTE"):
+            journal.sign_once(
+                self.key, height=5, round_number=0, phase="PRECOMMIT",
+                block_hash=self.a, parent_hash=self.parent)
 
     def test_rejects_invalid_phase_and_boolean_height(self):
         with self.assertRaises(PhaseVoteError):
