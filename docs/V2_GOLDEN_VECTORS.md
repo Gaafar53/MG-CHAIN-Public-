@@ -35,7 +35,10 @@ containing canonical unsigned decimal uint256 values. Hashes are lowercase
 
 ## Verification status
 
-The Python test suite asserts all three values. A second independent language
-implementation must reproduce these exact values before protocol v2 encoding
-is frozen or connected to genesis, consensus votes, peer sync, or a public
-test network. V1 hashes and state are not reinterpreted by these vectors.
+The Python test suite and an independent JavaScript implementation in
+\`tests/v2_golden_vectors.mjs\` both assert all three values. GitHub Actions
+runs both implementations as separate jobs; the first combined run passed.
+This provides cross-language agreement for this fixture, but does not by
+itself freeze the entire protocol or authorize integration into genesis,
+consensus votes, peer sync, or a public test network. V1 hashes and state are
+not reinterpreted by these vectors.
