@@ -83,11 +83,11 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_untrusted_peer_is_closed(self):
         stranger = SigningKey.generate(curve=NIST256p)
         stranger_id, stranger_der = self._details(stranger)
-        result = await ping_peer(
-            self.host, self.port, signing_key=stranger,
-            trusted_servers={self.server_id: self.server_der})
+        with self.assertRaisesRegex(PeerRuntimeError, "failed"):
+            await ping_peer(
+                self.host, self.port, signing_key=stranger,
+                trusted_servers={self.server_id: self.server_der})
         # The server closes the socket before authentication succeeds.
-        self.assertFalse(result["authenticated"])
 
 
 if __name__ == "__main__":
