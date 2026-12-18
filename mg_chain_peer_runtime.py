@@ -1,0 +1,196 @@
+"""Loopback-only authenticated MG-CHAIN peer runtime.
+
+This is a bounded integration harness for testing two nodes on one host.
+It deliberately refuses non-loopback bind/connect addresses and only supports
+PING/PONG and a read-only STATUS response. It is not a public P2P service.
+"""
+import asyncio
+import ipaddress
+import time
+
+from mg_chain_peer_protocol import (
+    PeerProtocolError, ReplayGuard, create_hello, verify_hello,
+    create_challenge, verify_challenge, create_auth, verify_auth,
+    create_ack, verify_ack, read_frame, write_frame,
+)
+
+
+class PeerRuntimeError(RuntimeError):
+    """Runtime lifecycle or protocol failure."""
+
+
+def _loopback_address(host):
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError as error:
+        raise PeerRuntimeError("Only literal loopback IP addresses are allowed") from error
+    if not address.is_loopback:
+        raise PeerRuntimeError("Peer runtime is restricted to loopback addresses")
+    return str(address)
+
+
+class PeerNodeRuntime:
+    def __init__(
+        self, *, signing_key, trusted_peers, replay_guard,
+        max_connections=8, handshake_timeout=5, idle_timeout=15,
+    ):
+        if type(max_connections) is not int or not 1 <= max_connections <= 32:
+            raise PeerRuntimeError("max_connections must be between 1 and 32")
+        for name, value in (("handshake_timeout", handshake_timeout),
+                            ("idle_timeout", idle_timeout)):
+            if type(value) not in (int, float) or not 0.5 <= value <= 60:
+                raise PeerRuntimeError(f"{name} must be between 0.5 and 60 seconds")
+        self.signing_key = signing_key
+        self.trusted_peers = dict(trusted_peers)
+        self.replay_guard = replay_guard
+        self.max_connections = max_connections
+        self.handshake_timeout = float(handshake_timeout)
+        self.idle_timeout = float(idle_timeout)
+        self._server = None
+        self._active = 0
+        self._closed = False
+
+    @property
+    def address(self):
+        if self._server is None or not self._server.sockets:
+            return None
+        host, port = self._server.sockets[0].getsockname()[:2]
+        return host, port
+
+    @property
+    def active_connections(self):
+        return self._active
+
+    async def start(self, host="127.0.0.1", port=0):
+        if self._server is not None:
+            raise PeerRuntimeError("Peer runtime is already started")
+        host = _loopback_address(host)
+        if type(port) is not int or not 0 <= port <= 65535:
+            raise PeerRuntimeError("port must be an integer from 0 to 65535")
+        self._closed = False
+        self._server = await asyncio.start_server(
+            self._handle_connection, host=host, port=port, backlog=16,
+            limit=65536,
+        )
+        return self.address
+
+    async def close(self):
+        self._closed = True
+        if self._server is not None:
+            self._server.close()
+            await self._server.wait_closed()
+            self._server = None
+
+    async def _handle_connection(self, reader, writer):
+        if self._closed or self._active >= self.max_connections:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
+            return
+        self._active += 1
+        try:
+            await asyncio.wait_for(
+                self._serve_authenticated_peer(reader, writer),
+                timeout=self.handshake_timeout + self.idle_timeout,
+            )
+        except (PeerProtocolError, PeerRuntimeError, asyncio.TimeoutError,
+                asyncio.IncompleteReadError, ConnectionError, OSError):
+            pass
+        finally:
+            self._active -= 1
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
+
+    async def _serve_authenticated_peer(self, reader, writer):
+        hello = await asyncio.wait_for(
+            read_frame(reader), timeout=self.handshake_timeout)
+        peer_id = verify_hello(hello, self.trusted_peers)
+        challenge = create_challenge(hello, self.signing_key)
+        await asyncio.wait_for(
+            write_frame(writer, challenge), timeout=self.handshake_timeout)
+        auth = await asyncio.wait_for(
+            read_frame(reader), timeout=self.handshake_timeout)
+        verify_auth(
+            hello, challenge, auth, self.trusted_peers, self.replay_guard)
+        ack = create_ack(self.signing_key, hello, challenge, auth)
+        await asyncio.wait_for(
+            write_frame(writer, ack), timeout=self.handshake_timeout)
+
+        while not self._closed:
+            message = await asyncio.wait_for(
+                read_frame(reader), timeout=self.idle_timeout)
+            if message == {"type": "PING"}:
+                response = {"type": "PONG"}
+            elif message == {"type": "STATUS"}:
+                response = {
+                    "type": "STATUS",
+                    "network": "MG-CHAIN",
+                    "chain_id": 7737005,
+                    "protocol_version": 1,
+                    "peer_id": self._local_peer_id(),
+                    "authenticated_peer_id": peer_id,
+                    "active_connections": self._active,
+                    "runtime": "LOOPBACK_EXPERIMENTAL",
+                }
+            else:
+                raise PeerProtocolError("Unsupported peer runtime message")
+            await asyncio.wait_for(
+                write_frame(writer, response), timeout=self.idle_timeout)
+
+    def _local_peer_id(self):
+        import hashlib
+        der = self.signing_key.get_verifying_key().to_der()
+        return "mgp1-" + hashlib.sha256(der).hexdigest()
+
+
+async def ping_peer(
+    host, port, *, signing_key, trusted_servers, timeout=5,
+):
+    """Connect to a loopback test node, authenticate, then send one PING."""
+    host = _loopback_address(host)
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise PeerRuntimeError("port must be an integer from 1 to 65535")
+    if type(timeout) not in (int, float) or not 0.5 <= timeout <= 60:
+        raise PeerRuntimeError("timeout must be between 0.5 and 60 seconds")
+    writer = None
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, limit=65536),
+            timeout=float(timeout),
+        )
+        hello = create_hello(signing_key)
+        await asyncio.wait_for(write_frame(writer, hello), timeout=float(timeout))
+        challenge = await asyncio.wait_for(
+            read_frame(reader), timeout=float(timeout))
+        verify_challenge(hello, challenge, trusted_servers)
+        auth = create_auth(signing_key, hello, challenge)
+        await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
+        ack = await asyncio.wait_for(
+            read_frame(reader), timeout=float(timeout))
+        verify_ack(hello, challenge, ack, trusted_servers)
+        await asyncio.wait_for(
+            write_frame(writer, {"type": "PING"}), timeout=float(timeout))
+        pong = await asyncio.wait_for(
+            read_frame(reader), timeout=float(timeout))
+        if pong != {"type": "PONG"}:
+            raise PeerRuntimeError("Unexpected response to PING")
+        return {
+            "authenticated": True,
+            "server_peer_id": challenge["server_peer_id"],
+            "ping": "PONG",
+            "transport": "LOOPBACK_ONLY",
+        }
+    except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
+        raise PeerRuntimeError("Peer connection or authentication failed") from error
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
