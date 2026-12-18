@@ -95,6 +95,28 @@ class V2StateTests(unittest.TestCase):
         with self.assertRaises(V2ValidationError):
             validate_block_v2(mutated, expected_height=2, expected_parent_hash=PARENT)
 
+    def test_published_v2_golden_hash_vectors(self):
+        tx = transfer(amount="1000000000000000000", nonce="1")
+        block = build_block_v2(
+            height=1, parent_hash=PARENT, proposer_id=PROPOSER,
+            transactions=[tx],
+        )
+        result = execute_block_v2(
+            block, genesis(), expected_height=1, expected_parent_hash=PARENT,
+        )
+        self.assertEqual(
+            tx["tx_id"],
+            "ec3520d286577a9c0249bb46068330c21b0334fc7526b29900f56d38b7f50348",
+        )
+        self.assertEqual(
+            block["block_hash"],
+            "400f04a85e73ffab220d1c0fdc743ba9b1bfe8a1ab89d4e0e05be649b9c0dbf0",
+        )
+        self.assertEqual(
+            result["state_root"],
+            "200da1b9729f2f85cb601dd900ec7dd254c205a06d56acb4dc119fe2946e32ca",
+        )
+
     def test_v1_and_v2_state_roots_are_domain_separated(self):
         from mg_chain_state import state_root
         v1_state = {"accounts": {A: {"balance": 5, "nonce": 0}},
