@@ -40,6 +40,11 @@ class NativeCryptoBackendTests(unittest.TestCase):
                 signature, message + b" altered", hashfunc=hashlib.sha256,
                 sigdecode=util.sigdecode_der,
             )
+        with self.assertRaises(BadSignatureError):
+            public.verify(
+                b"not a DER signature", message, hashfunc=hashlib.sha256,
+                sigdecode=util.sigdecode_der,
+            )
 
 
     def test_fixed_sec1_pem_and_spki_der_compatibility_fixture(self):
