@@ -15,6 +15,7 @@ on:
       - "mg_chain_round_change.py"
       - "mg_chain_round_manager.py"
       - "mg_chain_peer_protocol.py"
+      - "mg_chain_peer_runtime.py"
       - "docs/**"
       - "tests/**"
       - "requirements.txt"
