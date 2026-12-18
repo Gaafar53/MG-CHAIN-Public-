@@ -28,7 +28,7 @@ The private development workspace has included work on:
 - Android-oriented client and local state integration.
 - Local validator coordination experiments.
 
-Selected source code is now being published incrementally after a limited file-level review. The published components are a standalone Python peer-identity utility and an experimental vote-certificate signature verifier; the full private development repository and its Git history have not been published or certified as secret-free.
+Selected source code is now being published incrementally after a limited file-level review. The published components are a standalone Python peer-identity utility, an experimental vote-certificate signature verifier, and a narrow canonical block-envelope validator; the full private development repository and its Git history have not been published or certified as secret-free.
 
 ## Known limitations
 
@@ -52,8 +52,11 @@ A local test or certificate-verification result does not establish public-networ
 - [Experimental certificate verifier](mg_chain_certificate.py)
 - [Certificate verifier tests](tests/test_mg_chain_certificate.py)
 - [Certificate verifier design and limitations](docs/CERTIFICATE_VERIFICATION.md)
+- [Experimental block envelope validator](mg_chain_block.py)
+- [Block envelope tests](tests/test_mg_chain_block.py)
+- [Block envelope design and limitations](docs/BLOCK_ENVELOPE_VALIDATION.md)
 
-The identity utility creates or loads a local P-256 node identity, restricts the private-key file to owner-only permissions, and prints only the public peer ID and public key. The certificate verifier checks signatures and a quorum count for a supplied validator set. Neither component creates a live validator network, commits blocks, establishes consensus finality, or makes the network public.
+The identity utility creates or loads a local P-256 node identity, restricts the private-key file to owner-only permissions, and prints only the public peer ID and public key. The certificate verifier checks signatures and a quorum count for a supplied validator set. The block-envelope validator checks deterministic structure and hash/linkage only; it does not execute transactions or verify application state. These components do not create a live validator network, commit blocks, establish consensus finality, or make the network public.
 
 Run locally with Python 3.10+:
 
