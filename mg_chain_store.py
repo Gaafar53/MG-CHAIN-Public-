@@ -5,6 +5,7 @@ advance a canonical chain tip, commit a block, or claim consensus finality.
 """
 import json
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 from mg_chain_state import StateTransitionError, state_root, validate_state
@@ -53,11 +54,16 @@ class CandidateStore:
                 "ON candidates(height)"
             )
 
+    @contextmanager
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute("PRAGMA busy_timeout=10000")
-        return db
+        try:
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA busy_timeout=10000")
+            db.execute("PRAGMA synchronous=FULL")
+            yield db
+        finally:
+            db.close()
 
     def save_candidate(self, block, candidate):
         """Persist a validated candidate without marking it committed/finalized."""
