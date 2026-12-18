@@ -17,7 +17,7 @@ from mg_chain_tls_peer_transport import (
 from mg_chain_tls_transport import create_client_context, create_server_context
 from mg_chain_peer_protocol import ReplayGuard
 from mg_chain_peer_runtime import PeerNodeRuntime
-from ecdsa import NIST256p, SigningKey
+from mg_chain_crypto import NIST256p, SigningKey
 
 
 class _EchoRuntime:
