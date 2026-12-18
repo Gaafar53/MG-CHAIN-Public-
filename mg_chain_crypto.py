@@ -91,7 +91,7 @@ class MalformedPointError(ValueError):
 
 
 class _P256Curve:
-    name = "NIST256p"
+    name = "secp256r1"
 
 
 NIST256p = _P256Curve()
