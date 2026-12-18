@@ -188,11 +188,17 @@ class PeerNodeRuntime:
                         outcome = await asyncio.wait_for(outcome, timeout=self.idle_timeout)
                     if outcome is False:
                         raise PeerProtocolError("Local vote handler rejected phase vote")
+                details = outcome if isinstance(outcome, dict) else {}
                 response = {
                     "type": "VOTE_ACK",
                     "accepted": True,
                     "validator_id": validator_id,
                     "phase": vote["phase"],
+                    "duplicate": bool(details.get("duplicate", False)),
+                    "vote_count": details.get("vote_count"),
+                    "quorum_required": details.get("quorum_required"),
+                    "quorum_reached": bool(details.get("quorum_reached", False)),
+                    "finalized": False,
                 }
             elif (isinstance(message, dict) and set(message) == {"type", "from_height", "max_blocks"}
                   and message.get("type") == "SYNC_REQUEST"):
@@ -367,12 +373,17 @@ async def send_phase_vote(
             "type": "PHASE_VOTE", "vote": vote,
         }), timeout=float(timeout))
         response = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        required_ack = {
+            "type", "accepted", "validator_id", "phase", "duplicate",
+            "vote_count", "quorum_required", "quorum_reached", "finalized",
+        }
         if (not isinstance(response, dict)
-                or set(response) != {"type", "accepted", "validator_id", "phase"}
+                or set(response) != required_ack
                 or response.get("type") != "VOTE_ACK"
                 or response.get("accepted") is not True
                 or response.get("validator_id") != vote.get("validator_id")
-                or response.get("phase") != vote.get("phase")):
+                or response.get("phase") != vote.get("phase")
+                or response.get("finalized") is not False):
             raise PeerRuntimeError("Peer rejected or malformed phase-vote acknowledgement")
         return {
             "authenticated": True,
@@ -380,6 +391,10 @@ async def send_phase_vote(
             "server_peer_id": challenge["server_peer_id"],
             "validator_id": response["validator_id"],
             "phase": response["phase"],
+            "duplicate": response["duplicate"],
+            "vote_count": response["vote_count"],
+            "quorum_required": response["quorum_required"],
+            "quorum_reached": response["quorum_reached"],
             "finalized": False,
         }
     except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
