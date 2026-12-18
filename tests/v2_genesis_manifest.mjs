@@ -36,7 +36,7 @@ const manifest = {
 };
 
 const hash = createHash("sha256")
-  .update(Buffer.from("MG-CHAIN-GENESIS-MANIFEST-v2\\0", "utf8"))
+  .update(Buffer.from("MG-CHAIN-GENESIS-MANIFEST-v2\0", "utf8"))
   .update(Buffer.from(canonical(manifest), "ascii"))
   .digest("hex");
 
@@ -44,4 +44,4 @@ assert.equal(
   hash,
   "5bc1332794746387f6a829d30b1bd47d414b9ab42131f87044ec78a1968a5150"
 );
-process.stdout.write("MG-CHAIN V2 genesis manifest vector: OK (JavaScript)\\n");
+process.stdout.write("MG-CHAIN V2 genesis manifest vector: OK (JavaScript)\n");
