@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 
-from ecdsa import NIST256p, SigningKey
+from mg_chain_crypto import NIST256p, SigningKey
 from mg_chain_consensus import ValidatorSet
 from mg_chain_round_change import (
     RoundChangeError, sign_round_change, verify_round_change,
