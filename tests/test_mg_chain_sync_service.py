@@ -84,6 +84,44 @@ class PeerSyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["finalized"])
         self.assertFalse(result["canonical_chain_changed"])
 
+
+    async def test_fetch_validate_journal_and_reverify_after_reopen(self):
+        journal_path = str(Path(self.temp.name) / "peer-sync.sqlite")
+        result = await fetch_validate_and_journal_peer_batch(
+            self.host, self.port, signing_key=self.client,
+            trusted_servers={self.server_id: self.server_der},
+            validator_public_keys=self.validators, parent_state=self.state,
+            start_height=1, start_parent_hash=self.parent,
+            journal_path=journal_path,
+        )
+        self.assertTrue(result["persisted"])
+        self.assertTrue(result["persisted_as_candidates"])
+        self.assertFalse(result["committed"])
+        self.assertFalse(result["finalized"])
+        reopened = PeerSyncJournal(journal_path)
+        recovered = reopened.reverify_batch(
+            result["journal_batch_id"], self.validators, self.state,
+            expected_parent_hash=self.parent,
+        )
+        self.assertTrue(recovered["valid"])
+        self.assertTrue(recovered["reverified_after_restart"])
+        self.assertFalse(recovered["committed"])
+        self.assertFalse(recovered["finalized"])
+
+    async def test_invalid_peer_batch_is_not_journaled(self):
+        self.entries = [{"block": self.block, "votes": self.votes[:2], "round": 0}]
+        journal_path = str(Path(self.temp.name) / "invalid-peer-sync.sqlite")
+        with self.assertRaises(PeerSyncServiceError):
+            await fetch_validate_and_journal_peer_batch(
+                self.host, self.port, signing_key=self.client,
+                trusted_servers={self.server_id: self.server_der},
+                validator_public_keys=self.validators, parent_state=self.state,
+                start_height=1, start_parent_hash=self.parent,
+                journal_path=journal_path,
+            )
+        journal = PeerSyncJournal(journal_path)
+        self.assertEqual(journal.list_batches(), [])
+
     async def test_rejects_peer_batch_with_insufficient_quorum(self):
         self.entries = [{
             "block": self.block, "votes": self.votes[:2], "round": 0,
