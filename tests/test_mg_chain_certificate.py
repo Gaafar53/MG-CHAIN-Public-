@@ -3,11 +3,14 @@ import unittest
 from ecdsa import NIST256p, SigningKey
 
 from mg_chain_certificate import (
-    CertificateError, sign_vote, validator_id, verify_certificate,
+    CertificateError, VOTE_DOMAIN, sign_vote, validator_id, verify_certificate,
 )
 
 
 class CertificateVerifierTests(unittest.TestCase):
+    def test_vote_domain_is_null_delimited(self):
+        self.assertTrue(VOTE_DOMAIN.endswith(b"\x00"))
+
     def setUp(self):
         self.keys = [SigningKey.generate(curve=NIST256p) for _ in range(4)]
         self.public = {
