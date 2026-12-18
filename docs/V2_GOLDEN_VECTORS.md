@@ -36,7 +36,7 @@ containing canonical unsigned decimal uint256 values. Hashes are lowercase
 ## Verification status
 
 The Python test suite and an independent JavaScript implementation in
-\`tests/v2_golden_vectors.mjs\` both assert all three values. GitHub Actions
+`tests/v2_golden_vectors.mjs` both assert all three values. GitHub Actions
 runs both implementations as separate jobs; the first combined run passed.
 This provides cross-language agreement for this fixture, but does not by
 itself freeze the entire protocol or authorize integration into genesis,
