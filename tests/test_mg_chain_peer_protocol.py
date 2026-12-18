@@ -93,6 +93,18 @@ class PeerProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(PeerProtocolError, "mismatch"):
             decode_frame(encode_frame(message) + b"x")
 
+    def test_frame_rejects_duplicate_json_keys(self):
+        payload = b'{"type":"PING","type":"STATUS"}'
+        frame = len(payload).to_bytes(4, "big") + payload
+        with self.assertRaisesRegex(PeerProtocolError, "JSON"):
+            decode_frame(frame)
+
+    def test_frame_rejects_non_finite_json_numbers(self):
+        payload = b'{"value":NaN}'
+        frame = len(payload).to_bytes(4, "big") + payload
+        with self.assertRaisesRegex(PeerProtocolError, "JSON"):
+            decode_frame(frame)
+
     def test_replay_guard_survives_reopen(self):
         path = str(Path(self.tmp.name) / "persistent.sqlite")
         first = ReplayGuard(path)
