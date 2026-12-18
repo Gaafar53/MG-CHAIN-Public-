@@ -37,13 +37,18 @@ audited or certified.
 
 ## CI evidence
 
-Latest recorded checks for commit
-`dc835ac132de3b0916dd940f58899ed6d2d85625`:
+Latest recorded checks for the crypto compatibility changes:
 
-- Python workflow run `50411983160`: 192 Python tests passed; Node V2 golden
+- Python workflow run `50412613192`: 194 Python tests passed; Node V2 golden
   vector job passed.
-- Security workflow run `50411983088`: dependency audit passed and Bandit
+- Security workflow run `50412613414`: dependency audit passed and Bandit
   static scan passed.
+- Focused crypto tests now include fixed SEC1 PEM / SPKI DER fixtures,
+  unchanged public-key hash derivation, a fixed ASN.1 DER signature
+  verification fixture, and malformed-signature rejection.
+- The fixed fixtures validate the historical wire encodings; they are not
+  captured production wallet backups or an archive of historic on-chain
+  signatures.
 - These are automated CI results, not an independent security audit and not
   evidence of successful deployment on Android/Termux.
 
