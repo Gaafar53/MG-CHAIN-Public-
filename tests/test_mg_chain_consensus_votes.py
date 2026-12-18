@@ -148,5 +148,7 @@ class PhaseVoteJournalTests(unittest.TestCase):
             block_hash=self.a, parent_hash=self.parent)
         with self.assertRaisesRegex(PhaseVoteError, "active round"):
             gate.add_prevote(wrong)
-\n\nif __name__ == "__main__":
+
+
+if __name__ == "__main__":
     unittest.main()
