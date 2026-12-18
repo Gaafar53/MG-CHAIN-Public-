@@ -1,0 +1,49 @@
+import unittest
+
+from mg_chain_numeric import (
+    UINT256_MAX, NumericEncodingError, encode_uint256, format_token_amount,
+    parse_token_amount, parse_uint256,
+)
+
+
+class NumericEncodingTests(unittest.TestCase):
+    def test_uint256_round_trip(self):
+        for value in (0, 1, 10**18, UINT256_MAX):
+            self.assertEqual(parse_uint256(encode_uint256(value)), value)
+
+    def test_rejects_noncanonical_uint_strings(self):
+        for value in ("", "00", "01", "+1", "-1", " 1", "1 ", "1.0", 1, True):
+            with self.subTest(value=value):
+                with self.assertRaises(NumericEncodingError):
+                    parse_uint256(value)
+
+    def test_rejects_uint256_overflow(self):
+        with self.assertRaises(NumericEncodingError):
+            parse_uint256(str(UINT256_MAX + 1))
+
+    def test_one_whole_mg_is_18_decimal_base_units(self):
+        self.assertEqual(parse_token_amount("1"), 10**18)
+        self.assertEqual(format_token_amount(10**18), "1")
+
+    def test_fractional_amount_round_trip(self):
+        for amount in ("0", "0.000000000000000001", "12.34",
+                       "999999999999999999.123456789012345678"):
+            self.assertEqual(format_token_amount(parse_token_amount(amount)), amount)
+
+    def test_rejects_more_than_18_decimal_places(self):
+        with self.assertRaises(NumericEncodingError):
+            parse_token_amount("0.0000000000000000001")
+
+    def test_rejects_exponents_signs_and_leading_zeroes(self):
+        for amount in ("01", "01.2", "+1", "-1", "1e3", " 1", "1."):
+            with self.subTest(amount=amount):
+                with self.assertRaises(NumericEncodingError):
+                    parse_token_amount(amount)
+
+    def test_rejects_amount_overflow(self):
+        with self.assertRaises(NumericEncodingError):
+            parse_token_amount(str(UINT256_MAX // (10**18) + 1))
+
+
+if __name__ == "__main__":
+    unittest.main()
