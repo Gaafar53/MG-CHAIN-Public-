@@ -1,0 +1,207 @@
+"""Phase-specific MG-CHAIN vote signing with durable anti-equivocation.
+
+Experimental local signing journal only. It does not implement networking,
+locking proofs, quorum collection, block commit, or consensus finality.
+"""
+import base64
+import hashlib
+import json
+import re
+import sqlite3
+from pathlib import Path
+
+from ecdsa import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
+from ecdsa.der import UnexpectedDER
+from ecdsa.errors import MalformedPointError
+
+NETWORK = "MG-CHAIN"
+CHAIN_ID = 7737005
+PROTOCOL_VERSION = 1
+DOMAIN = b"MG-CHAIN-PHASE-VOTE-v1\\x00"
+HASH_RE = re.compile(r"^[0-9a-f]{64}$")
+PHASES = {"PREVOTE", "PRECOMMIT"}
+
+
+class PhaseVoteError(ValueError):
+    """Invalid phase vote, signature, or anti-equivocation operation."""
+
+
+def _validate_target(*, height, round_number, phase, block_hash, parent_hash):
+    if type(height) is not int or height < 1:
+        raise PhaseVoteError("Height must be a positive integer")
+    if type(round_number) is not int or round_number < 0:
+        raise PhaseVoteError("Round must be a non-negative integer")
+    if phase not in PHASES:
+        raise PhaseVoteError("Unsupported vote phase")
+    if not isinstance(block_hash, str) or not HASH_RE.fullmatch(block_hash):
+        raise PhaseVoteError("Block hash must be 32-byte lowercase hexadecimal")
+    if not isinstance(parent_hash, str) or not HASH_RE.fullmatch(parent_hash):
+        raise PhaseVoteError("Parent hash must be 32-byte lowercase hexadecimal")
+
+
+def _identity(signing_key):
+    if not isinstance(signing_key, SigningKey) or signing_key.curve != NIST256p:
+        raise PhaseVoteError("Validator signing key must use P-256")
+    der = signing_key.get_verifying_key().to_der()
+    return "mgp1-" + hashlib.sha256(der).hexdigest()
+
+
+def _payload(vote):
+    body = {
+        "network": NETWORK,
+        "chain_id": CHAIN_ID,
+        "protocol_version": PROTOCOL_VERSION,
+        "height": vote["height"],
+        "round": vote["round"],
+        "phase": vote["phase"],
+        "block_hash": vote["block_hash"],
+        "parent_hash": vote["parent_hash"],
+        "validator_id": vote["validator_id"],
+    }
+    return DOMAIN + json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("ascii")
+
+
+def verify_phase_vote(vote, public_key_der):
+    """Verify one phase-bound vote against its validator public key."""
+    required = {
+        "network", "chain_id", "protocol_version", "height", "round",
+        "phase", "block_hash", "parent_hash", "validator_id", "signature",
+    }
+    if not isinstance(vote, dict) or set(vote) != required:
+        raise PhaseVoteError("Malformed phase vote")
+    _validate_target(
+        height=vote["height"], round_number=vote["round"],
+        phase=vote["phase"], block_hash=vote["block_hash"],
+        parent_hash=vote["parent_hash"],
+    )
+    if (vote["network"] != NETWORK or type(vote["chain_id"]) is not int
+            or vote["chain_id"] != CHAIN_ID
+            or type(vote["protocol_version"]) is not int
+            or vote["protocol_version"] != PROTOCOL_VERSION):
+        raise PhaseVoteError("Vote network or protocol version mismatch")
+    try:
+        key = VerifyingKey.from_der(public_key_der)
+        if key.curve != NIST256p or key.to_der() != public_key_der:
+            raise PhaseVoteError("Public key must be canonical P-256 DER")
+        expected_id = "mgp1-" + hashlib.sha256(public_key_der).hexdigest()
+        if vote["validator_id"] != expected_id:
+            raise PhaseVoteError("Validator identity/public key mismatch")
+        signature = base64.b64decode(vote["signature"], validate=True)
+        key.verify(
+            signature, _payload(vote), hashfunc=hashlib.sha256,
+            sigdecode=util.sigdecode_der,
+        )
+    except (UnexpectedDER, MalformedPointError, ValueError, TypeError,
+            BadSignatureError) as error:
+        if isinstance(error, PhaseVoteError):
+            raise
+        raise PhaseVoteError("Invalid phase vote signature or encoding") from error
+    return {"valid": True, "phase": vote["phase"],
+            "validator_id": expected_id, "height": vote["height"],
+            "round": vote["round"]}
+
+
+class PhaseVoteJournal:
+    """Durably sign once per vote slot; fail closed on conflicting precommits.
+
+    Until formal lock/unlock proofs are implemented, this conservative journal
+    refuses a different PRECOMMIT target at any round of the same height.
+    The database stores public vote evidence, never private keys.
+    """
+
+    def __init__(self, path):
+        self.path = str(Path(path))
+        if self.path == ":memory:":
+            raise PhaseVoteError("A durable file path is required")
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS phase_votes (
+                    validator_id TEXT NOT NULL,
+                    height INTEGER NOT NULL,
+                    round INTEGER NOT NULL,
+                    phase TEXT NOT NULL,
+                    block_hash TEXT NOT NULL,
+                    parent_hash TEXT NOT NULL,
+                    vote_json BLOB NOT NULL,
+                    PRIMARY KEY (validator_id, height, round, phase)
+                )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS phase_votes_precommit_height_idx
+                ON phase_votes (validator_id, height, phase)
+            """)
+
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        db.execute("PRAGMA busy_timeout=10000")
+        db.execute("PRAGMA synchronous=FULL")
+        return db
+
+    def sign_once(self, signing_key, *, height, round_number, phase,
+                  block_hash, parent_hash):
+        _validate_target(height=height, round_number=round_number,
+                         phase=phase, block_hash=block_hash,
+                         parent_hash=parent_hash)
+        identity = _identity(signing_key)
+        unsigned = {
+            "network": NETWORK, "chain_id": CHAIN_ID,
+            "protocol_version": PROTOCOL_VERSION,
+            "height": height, "round": round_number, "phase": phase,
+            "block_hash": block_hash, "parent_hash": parent_hash,
+            "validator_id": identity,
+        }
+        encoded_unsigned = json.dumps(
+            unsigned, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        )
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            existing = db.execute(
+                """SELECT block_hash, parent_hash, vote_json FROM phase_votes
+                   WHERE validator_id=? AND height=? AND round=? AND phase=?""",
+                (identity, height, round_number, phase),
+            ).fetchone()
+            if existing:
+                if existing[0] != block_hash or existing[1] != parent_hash:
+                    raise PhaseVoteError("Conflicting vote refused for this height/round/phase")
+                db.execute("COMMIT")
+                return json.loads(existing[2])
+
+            if phase == "PRECOMMIT":
+                prior = db.execute(
+                    """SELECT block_hash, parent_hash FROM phase_votes
+                       WHERE validator_id=? AND height=? AND phase='PRECOMMIT'
+                       LIMIT 1""", (identity, height)
+                ).fetchone()
+                if prior and (prior[0] != block_hash or prior[1] != parent_hash):
+                    raise PhaseVoteError(
+                        "Conflicting PRECOMMIT refused until a reviewed lock/unlock protocol exists"
+                    )
+
+            signature = signing_key.sign_deterministic(
+                DOMAIN + encoded_unsigned.encode("ascii"),
+                hashfunc=hashlib.sha256, sigencode=util.sigencode_der,
+            )
+            vote = dict(unsigned)
+            vote["signature"] = base64.b64encode(signature).decode("ascii")
+            db.execute(
+                """INSERT INTO phase_votes
+                   (validator_id,height,round,phase,block_hash,parent_hash,vote_json)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (identity, height, round_number, phase, block_hash,
+                 parent_hash, json.dumps(vote, sort_keys=True,
+                                         separators=(",", ":")).encode("ascii")),
+            )
+            db.execute("COMMIT")
+            return vote
+        except Exception:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        finally:
+            db.close()
