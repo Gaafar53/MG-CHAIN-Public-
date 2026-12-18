@@ -13,6 +13,15 @@ already passed local MG-CHAIN batch validation.
   FULL synchronous mode, and `BEGIN IMMEDIATE`.
 - Identical retries are idempotent. Conflicting stored content fails closed.
 
+## Authenticated peer integration
+
+`fetch_validate_and_journal_peer_batch` connects the authenticated peer transport
+with local batch validation and this journal. It persists only after transport
+authentication and local signature/quorum/state checks succeed. Its result
+reports `persisted_as_candidates=true`, while `committed=false` and
+`finalized=false`. The journal revalidates the batch before making it available
+after restart. Invalid batches are rejected before any journal row is written.
+
 ## Recovery path
 
 After restart, `reverify_batch` requires the trusted parent hash and state,
