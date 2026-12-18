@@ -5,12 +5,15 @@ on:
     paths:
       - "mg_peer_identity.py"
       - "mg_chain_certificate.py"
+      - "mg_chain_block.py"
       - "tests/**"
       - "requirements.txt"
       - ".github/workflows/python-tests.yml"
   pull_request:
     paths:
       - "mg_peer_identity.py"
+      - "mg_chain_certificate.py"
+      - "mg_chain_block.py"
       - "tests/**"
       - "requirements.txt"
       - ".github/workflows/python-tests.yml"
