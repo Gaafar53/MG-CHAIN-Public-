@@ -5,7 +5,7 @@ from ecdsa import NIST256p, SigningKey
 from mg_chain_consensus import ValidatorSet
 from mg_chain_round_change import (
     RoundChangeError, sign_round_change, verify_round_change,
-    verify_round_change_certificate,
+    verify_round_change_certificate, RoundChangeJournal,
 )
 
 
@@ -95,6 +95,36 @@ class RoundChangeTests(unittest.TestCase):
                 lock={"round": 0, "block_hash": "BAD",
                       "parent_hash": self.parent})
 
+
+
+    def test_round_change_journal_is_idempotent_after_restart(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "round-change.sqlite")
+            first = RoundChangeJournal(path).sign_once(
+                self.keys[0], height=12, new_round=3)
+            second = RoundChangeJournal(path).sign_once(
+                self.keys[0], height=12, new_round=3)
+            self.assertEqual(first, second)
+            self.assertTrue(verify_round_change(
+                second, self.keys[0].get_verifying_key().to_der())["valid"])
+
+    def test_round_change_journal_refuses_conflicting_lock_report(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = RoundChangeJournal(
+                str(Path(tmp) / "round-change.sqlite"))
+            journal.sign_once(
+                self.keys[0], height=13, new_round=4,
+                lock={"round": 1, "block_hash": self.a,
+                      "parent_hash": self.parent})
+            with self.assertRaisesRegex(RoundChangeError, "Conflicting"):
+                journal.sign_once(
+                    self.keys[0], height=13, new_round=4,
+                    lock={"round": 2, "block_hash": "b" * 64,
+                          "parent_hash": self.parent})
 
 if __name__ == "__main__":
     unittest.main()
