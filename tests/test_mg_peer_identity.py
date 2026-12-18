@@ -68,7 +68,9 @@ class PeerIdentityUtilityTests(unittest.TestCase):
     def test_identity_rejects_symbolic_link(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "target.pem"
-            target.write_bytes(SigningKey.generate(curve=NIST256p).to_pem())
+            target.write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                serialization.NoEncryption()))
             link = Path(directory) / "linked.pem"
             link.symlink_to(target)
             with self.assertRaisesRegex(ValueError, "symbolic link"):
