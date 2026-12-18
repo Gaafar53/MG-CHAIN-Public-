@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import ssl
 import subprocess
@@ -82,6 +83,61 @@ class PeerTLSTransportTests(unittest.TestCase):
             create_server_context(certfile="", keyfile="key", client_ca_file="ca")
         with self.assertRaises(PeerTLSConfigError):
             create_client_context(certfile="cert", keyfile="key", server_ca_file="")
+
+
+    def test_mutual_tls13_handshake_on_loopback(self):
+        server_context = create_server_context(
+            certfile=str(self.cert), keyfile=str(self.key),
+            client_ca_file=str(self.cert),
+        )
+        client_context = create_client_context(
+            certfile=str(self.cert), keyfile=str(self.key),
+            server_ca_file=str(self.cert),
+        )
+        server_pin = {self.fingerprint: self.peer_id}
+        observed = {}
+
+        async def exercise():
+            async def handle_client(reader, writer):
+                try:
+                    ssl_object = writer.get_extra_info("ssl_object")
+                    client_der = ssl_object.getpeercert(binary_form=True)
+                    observed["client_peer"] = verify_peer_certificate(
+                        client_der, server_pin
+                    )
+                    payload = await reader.readexactly(4)
+                    writer.write(payload)
+                    await writer.drain()
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
+
+            server = await asyncio.start_server(
+                handle_client, host="127.0.0.1", port=0, ssl=server_context
+            )
+            try:
+                port = server.sockets[0].getsockname()[1]
+                reader, writer = await asyncio.open_connection(
+                    host="127.0.0.1", port=port, ssl=client_context,
+                    server_hostname="localhost",
+                )
+                ssl_object = writer.get_extra_info("ssl_object")
+                server_der = ssl_object.getpeercert(binary_form=True)
+                observed["server_peer"] = verify_peer_certificate(
+                    server_der, server_pin
+                )
+                writer.write(b"MGOK")
+                await writer.drain()
+                self.assertEqual(await reader.readexactly(4), b"MGOK")
+                writer.close()
+                await writer.wait_closed()
+            finally:
+                server.close()
+                await server.wait_closed()
+
+        asyncio.run(exercise())
+        self.assertEqual(observed["client_peer"], self.peer_id)
+        self.assertEqual(observed["server_peer"], self.peer_id)
 
 
 if __name__ == "__main__":
