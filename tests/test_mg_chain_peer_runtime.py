@@ -27,7 +27,22 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
             {"block": {"height": 2}, "votes": [], "round": 0},
             {"block": {"height": 3}, "votes": [], "round": 0},
         ]
-        self.received_votes = []
+        import hashlib
+        from mg_chain_consensus import ValidatorSet
+        from mg_chain_received_votes import ReceivedVoteStore
+        validator_keys = [self.client] + [
+            SigningKey.generate(curve=NIST256p) for _ in range(3)
+        ]
+        validator_public = {
+            "mgp1-" + hashlib.sha256(key.get_verifying_key().to_der()).hexdigest():
+                key.get_verifying_key().to_der()
+            for key in validator_keys
+        }
+        self.validator_set = ValidatorSet(validator_public)
+        self.received_vote_store = ReceivedVoteStore(
+            str(Path(self.tmp.name) / "received-votes.sqlite"),
+            self.validator_set,
+        )
         self.runtime = PeerNodeRuntime(
             signing_key=self.server,
             trusted_peers=self.trusted,
@@ -36,9 +51,7 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
             sync_provider=lambda start, limit: self.sync_entries[
                 max(0, start - 2):max(0, start - 2) + limit
             ],
-            vote_handler=lambda vote, authenticated_peer_id: (
-                self.received_votes.append((vote, authenticated_peer_id)) or True
-            ),
+            received_vote_store=self.received_vote_store,
         )
         self.host, self.port = await self.runtime.start()
 
@@ -101,9 +114,11 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["accepted"])
         self.assertEqual(result["phase"], "PREVOTE")
         self.assertFalse(result["finalized"])
-        self.assertEqual(len(self.received_votes), 1)
-        self.assertEqual(self.received_votes[0][0], vote)
-        self.assertEqual(self.received_votes[0][1], self.client_id)
+        stored = self.received_vote_store.get_votes(
+            height=5, round_number=0, phase="PREVOTE",
+            block_hash="a" * 64, parent_hash="b" * 64,
+        )
+        self.assertEqual(stored, [vote])
 
     async def test_peer_vote_relay_rejects_tampered_signature(self):
         from mg_chain_consensus_votes import PhaseVoteJournal
@@ -118,7 +133,11 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 self.host, self.port, vote, signing_key=self.client,
                 trusted_servers={self.server_id: self.server_der},
             )
-        self.assertEqual(self.received_votes, [])
+        stored = self.received_vote_store.get_votes(
+            height=6, round_number=0, phase="PREVOTE",
+            block_hash="c" * 64, parent_hash="d" * 64,
+        )
+        self.assertEqual(stored, [])
 
     async def test_authenticated_peer_can_request_bounded_block_batch(self):
         result = await request_block_batch(
