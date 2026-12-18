@@ -10,6 +10,8 @@ import json
 import re
 
 from ecdsa import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
+from ecdsa.der import UnexpectedDER
+from ecdsa.errors import MalformedPointError
 
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
@@ -36,7 +38,7 @@ def validator_id(public_key_der):
         raise CertificateError("Public key must be bounded non-empty DER bytes")
     try:
         key = VerifyingKey.from_der(public_key_der)
-    except (ValueError, TypeError) as error:
+    except (UnexpectedDER, MalformedPointError, ValueError, TypeError) as error:
         raise CertificateError("Invalid DER public key") from error
     if key.curve != NIST256p or key.to_der() != public_key_der:
         raise CertificateError("Public key must be canonical P-256 DER")
