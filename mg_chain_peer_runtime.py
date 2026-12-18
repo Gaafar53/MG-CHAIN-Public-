@@ -176,6 +176,20 @@ class PeerNodeRuntime:
                     try:
                         outcome = self.received_vote_store.add_vote(
                             vote, authenticated_peer_id=peer_id)
+                        matching_votes = self.received_vote_store.get_votes(
+                            height=vote["height"], round_number=vote["round"],
+                            phase=vote["phase"], block_hash=vote["block_hash"],
+                            parent_hash=vote["parent_hash"],
+                        )
+                        outcome = {
+                            **outcome,
+                            "vote_count": len(matching_votes),
+                            "quorum_required": self.received_vote_store.validator_set.quorum,
+                            "quorum_reached": (
+                                len(matching_votes)
+                                >= self.received_vote_store.validator_set.quorum
+                            ),
+                        }
                     except Exception as error:
                         raise PeerProtocolError("Durable vote journal rejected the vote") from error
                 else:
