@@ -87,6 +87,22 @@ class CertificateVerifierTests(unittest.TestCase):
                 block_hash="a" * 64, parent_hash="b" * 64,
             )
 
+    def test_noncanonical_hash_rejected(self):
+        with self.assertRaisesRegex(CertificateError, "lowercase hexadecimal"):
+            verify_certificate(
+                self.make_votes(), self.public, height=1, round_number=0,
+                block_hash="A" * 64, parent_hash="b" * 64,
+            )
+
+    def test_vote_count_cannot_exceed_validator_set(self):
+        votes = self.make_votes(3) + [self.make_votes(1)[0], self.make_votes(2)[1]]
+        with self.assertRaisesRegex(CertificateError, "cannot exceed"):
+            self.verify(votes)
+
+    def test_malformed_public_key_rejected(self):
+        with self.assertRaisesRegex(CertificateError, "Invalid DER public key"):
+            validator_id(b"not-der")
+
     def test_empty_validator_set_rejected(self):
         with self.assertRaisesRegex(CertificateError, "required"):
             verify_certificate(
