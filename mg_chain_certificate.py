@@ -111,7 +111,7 @@ def verify_certificate(votes, validator_public_keys, *, height, round_number,
     if len(votes) > len(validator_public_keys):
         raise CertificateError("Vote count cannot exceed configured validator count")
     # Validate target fields before processing attacker-controlled vote objects.
-    _payload(height, round_number, block_hash, parent_hash, "mgp1-target")
+    _payload(height, round_number, block_hash, parent_hash, "mgp1-" + ("0" * 64))
     quorum = quorum_size(len(validator_public_keys))
 
     for identity, der in validator_public_keys.items():
