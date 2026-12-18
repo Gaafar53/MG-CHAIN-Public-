@@ -6,6 +6,8 @@ destination round. It never clears or changes a block lock.
 import base64
 import hashlib
 import json
+import sqlite3
+from pathlib import Path
 
 from ecdsa import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
 from ecdsa.der import UnexpectedDER
@@ -163,3 +165,70 @@ def verify_round_change_certificate(messages, validator_set, *, height,
         "unlocked": False,
         "status": "VERIFIED_ROUND_CHANGE_CERTIFICATE_ONLY",
     }
+
+
+class RoundChangeJournal:
+    """Durably sign once per (validator, height, destination-round) slot."""
+
+    def __init__(self, path):
+        if path == ":memory:":
+            raise RoundChangeError("A durable database path is required")
+        self.path = str(Path(path))
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS round_change_messages (
+                    validator_id TEXT NOT NULL,
+                    height INTEGER NOT NULL,
+                    new_round INTEGER NOT NULL,
+                    lock_json BLOB NOT NULL,
+                    message_json BLOB NOT NULL,
+                    PRIMARY KEY (validator_id, height, new_round)
+                )
+            """)
+
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        db.execute("PRAGMA busy_timeout=10000")
+        db.execute("PRAGMA synchronous=FULL")
+        return db
+
+    def sign_once(self, signing_key, *, height, new_round, lock=None):
+        """Persist one exact lock report before returning its signed message."""
+        identity = _identity(signing_key)
+        # Validate all fields before opening the transaction.
+        candidate = sign_round_change(
+            signing_key, height=height, new_round=new_round, lock=lock)
+        lock_json = json.dumps(lock, sort_keys=True, separators=(",", ":"))
+        message_json = json.dumps(
+            candidate, sort_keys=True, separators=(",", ":"))
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT lock_json, message_json FROM round_change_messages
+                   WHERE validator_id=? AND height=? AND new_round=?""",
+                (identity, height, new_round),
+            ).fetchone()
+            if row is not None:
+                if row[0] != lock_json:
+                    raise RoundChangeError(
+                        "Conflicting round-change report refused for this slot")
+                db.execute("COMMIT")
+                return json.loads(row[1])
+            db.execute(
+                """INSERT INTO round_change_messages
+                   (validator_id,height,new_round,lock_json,message_json)
+                   VALUES (?,?,?,?,?)""",
+                (identity, height, new_round, lock_json, message_json),
+            )
+            db.execute("COMMIT")
+            return candidate
+        except Exception:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        finally:
+            db.close()
