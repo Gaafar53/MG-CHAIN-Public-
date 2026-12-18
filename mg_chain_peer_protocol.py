@@ -205,7 +205,7 @@ def create_auth(client_signing_key, hello, challenge):
         raise PeerProtocolError("Client signing key does not match HELLO")
     transcript = _transcript(hello, challenge)
     digest = hashlib.sha256(_canonical(transcript)).hexdigest()
-    signature = client_signing_key.sign_deterministic(
+    signature = client_signing_key.sign(
         DOMAIN + b"AUTH\x00" + bytes.fromhex(digest),
         hashfunc=hashlib.sha256, sigencode=util.sigencode_der,
     )
@@ -316,7 +316,7 @@ def create_ack(server_signing_key, hello, challenge, auth):
         "transcript_hash": digest,
         "status": "AUTHENTICATED",
     }
-    signature = server_signing_key.sign_deterministic(
+    signature = server_signing_key.sign(
         DOMAIN + b"ACK\x00" + _canonical(ack),
         hashfunc=hashlib.sha256, sigencode=util.sigencode_der,
     )
