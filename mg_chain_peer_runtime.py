@@ -35,7 +35,8 @@ class PeerNodeRuntime:
     def __init__(
         self, *, signing_key, trusted_peers, replay_guard,
         max_connections=8, handshake_timeout=5, idle_timeout=15,
-        sync_provider=None, vote_handler=None,
+        sync_provider=None, vote_handler=None, received_vote_store=None,
+        validator_public_keys=None,
     ):
         if type(max_connections) is not int or not 1 <= max_connections <= 32:
             raise PeerRuntimeError("max_connections must be between 1 and 32")
@@ -51,10 +52,29 @@ class PeerNodeRuntime:
         self.idle_timeout = float(idle_timeout)
         self.sync_provider = sync_provider
         self.vote_handler = vote_handler
+        self.received_vote_store = received_vote_store
         if sync_provider is not None and not callable(sync_provider):
             raise PeerRuntimeError("sync_provider must be callable")
         if vote_handler is not None and not callable(vote_handler):
             raise PeerRuntimeError("vote_handler must be callable")
+        if received_vote_store is not None:
+            from mg_chain_received_votes import ReceivedVoteStore
+            if not isinstance(received_vote_store, ReceivedVoteStore):
+                raise PeerRuntimeError("received_vote_store must be a durable ReceivedVoteStore")
+            if vote_handler is not None:
+                raise PeerRuntimeError("Configure either received_vote_store or vote_handler, not both")
+        if validator_public_keys is not None and not isinstance(validator_public_keys, dict):
+            raise PeerRuntimeError("validator_public_keys must be a mapping")
+        if received_vote_store is not None:
+            self.validator_public_keys = {
+                identity: received_vote_store.validator_set.public_key(identity)
+                for identity in received_vote_store.validator_set.validator_ids
+            }
+        else:
+            self.validator_public_keys = dict(
+                validator_public_keys if validator_public_keys is not None
+                else trusted_peers
+            )
         self._server = None
         self._active = 0
         self._closed = False
@@ -145,22 +165,29 @@ class PeerNodeRuntime:
                 }
             elif (isinstance(message, dict) and set(message) == {"type", "vote"}
                   and message.get("type") == "PHASE_VOTE"):
-                if self.vote_handler is None:
+                if self.vote_handler is None and self.received_vote_store is None:
                     raise PeerProtocolError("Phase-vote relay is not configured")
                 from mg_chain_consensus_votes import verify_phase_vote
                 vote = message["vote"]
                 if not isinstance(vote, dict):
                     raise PeerProtocolError("Malformed phase vote relay")
                 validator_id = vote.get("validator_id")
-                try:
-                    verify_phase_vote(vote, self.trusted_peers[validator_id])
-                except Exception as error:
-                    raise PeerProtocolError("Relayed phase vote is not trusted or valid") from error
-                outcome = self.vote_handler(vote, authenticated_peer_id=peer_id)
-                if inspect.isawaitable(outcome):
-                    outcome = await asyncio.wait_for(outcome, timeout=self.idle_timeout)
-                if outcome is False:
-                    raise PeerProtocolError("Local vote handler rejected phase vote")
+                if self.received_vote_store is not None:
+                    try:
+                        outcome = self.received_vote_store.add_vote(
+                            vote, authenticated_peer_id=peer_id)
+                    except Exception as error:
+                        raise PeerProtocolError("Durable vote journal rejected the vote") from error
+                else:
+                    try:
+                        verify_phase_vote(vote, self.validator_public_keys[validator_id])
+                    except Exception as error:
+                        raise PeerProtocolError("Relayed phase vote is not trusted or valid") from error
+                    outcome = self.vote_handler(vote, authenticated_peer_id=peer_id)
+                    if inspect.isawaitable(outcome):
+                        outcome = await asyncio.wait_for(outcome, timeout=self.idle_timeout)
+                    if outcome is False:
+                        raise PeerProtocolError("Local vote handler rejected phase vote")
                 response = {
                     "type": "VOTE_ACK",
                     "accepted": True,
