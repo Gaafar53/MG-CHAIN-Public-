@@ -9,6 +9,7 @@
 - The current node is read-only and is not a public peer-discovery network.
 - Chain synchronization stores validated remote snapshots as candidates; it does not select forks or replace canonical state.
 - Validator certificates can be checked and recorded, but the current implementation does not establish finality or commit blocks to canonical state.
+- Experimental consensus foundations now include fixed validator-set/quorum rules, signed PREVOTE/PRECOMMIT phases, a local PREVOTE gate, PRECOMMIT certificate verification, a durable PREVOTE-quorum lock store, signed round-change reports with durable anti-equivocation, and a durable round counter advanced only by a verified round-change quorum. These components remain local foundations; they do not provide a complete distributed BFT protocol, safe cross-round proposal selection, canonical commit, or finality.
 - Local SQLite state can still be altered or rolled back by a device administrator.
 
 ## Required engineering gates
