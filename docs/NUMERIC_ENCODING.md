@@ -24,7 +24,7 @@ MG Coin human amounts use a separate decimal-string parser with at most 18 fract
 
 ## Implementation added in this commit
 
-`mg_chain_numeric.py` provides strict uint256 parsing/encoding and MG amount conversion helpers. Its unit tests cover zero, one base unit, one whole MG, fractional values, the uint256 maximum, overflow, and non-canonical encodings.
+`mg_chain_numeric.py` provides strict uint256 parsing/encoding and MG amount conversion helpers. `mg_chain_state_v2.py` now provides a separate protocol-v2 candidate block envelope, transfer transaction ID, uint256-string state validation, deterministic transfer execution, and a v2 state root under separate hash domains. Tests cover whole-MG base-unit transfers, uint256 maximum balances, malformed numeric strings, nonce/balance rejection, deterministic execution, and v1/v2 state-root separation.
 
 ## Compatibility warning
 
@@ -37,4 +37,4 @@ This is a protocol-v2 candidate module only. It is deliberately not connected to
 
 ## Current status
 
-The existing v1 state engine remains limited to safe integers and is not suitable for representing the configured 18-decimal MG asset in base units. The new helpers are groundwork, not evidence of a completed migration, transferable token, public testnet, or mainnet.
+The existing v1 state engine remains limited to safe integers and is not suitable for representing the configured 18-decimal MG asset in base units. The v2 module is an isolated candidate implementation and is not wired into the v1 pipeline, candidate store, validator vote format, genesis, or peer synchronization. No cross-language golden vectors, migration, canonical commit, or finality exist yet. These additions are not evidence of a transferable token, public testnet, or mainnet.
