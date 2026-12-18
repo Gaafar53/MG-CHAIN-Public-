@@ -29,6 +29,10 @@ on:
       - ".github/workflows/python-tests.yml"
   pull_request:
     paths:
+      - "mg_chain_numeric.py"
+      - "mg_chain_state_v2.py"
+      - "mg_chain_consensus_votes_v2.py"
+      - "mg_chain_genesis_v2.py"
       - "mg_peer_identity.py"
       - "mg_chain_certificate.py"
       - "mg_chain_block.py"
