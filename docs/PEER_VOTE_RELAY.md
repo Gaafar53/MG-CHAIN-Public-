@@ -29,3 +29,19 @@ acceptance; it is not a quorum certificate, block commit, or finality signal.
 
 This feature is an experimental integration step, not a public P2P network or
 Mainnet release.
+
+## Independent peer-runtime integration test
+
+The test suite now starts four independent `PeerNodeRuntime` instances,
+each with its own signing key and replay-guard database. Three validator
+process identities send signed PREVOTE messages to a receiving node over
+separate authenticated TCP connections. The receiving node persists the
+votes in its own SQLite journal and reports the quorum transition (1, 2, 3)
+in signed acknowledgements. The test verifies the three distinct validator
+identities in durable storage and confirms that no acknowledgement reports
+finality.
+
+This is an end-to-end socket integration test, but it still binds exclusively
+to loopback in CI. It does not establish public Internet reachability,
+production network security, Byzantine fault tolerance under adversarial
+network conditions, block execution agreement, or canonical commit.
