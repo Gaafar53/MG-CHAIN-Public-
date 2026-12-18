@@ -17,6 +17,13 @@ The review inspected the repository security policy and the current implementati
 
 ## Positive controls observed
 
+9. Peer frame parsing now rejects duplicate JSON object keys and non-finite JSON
+   numeric constants, avoiding ambiguous or non-standard protocol messages.
+10. Both TLS adapter and base peer runtime reject invalid host types and
+    non-loopback bind targets.
+11. CI Python and Node test jobs passed after the peer-frame and bind-host
+    hardening changes (run 50410804974).
+
 1. TLS peer adapter accepts literal loopback IP addresses only.
 2. Server and client require explicit certificate fingerprint allowlists.
 3. TLS certificate identity is compared with the signed MG peer identity.
