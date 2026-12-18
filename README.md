@@ -28,7 +28,7 @@ The private development workspace has included work on:
 - Android-oriented client and local state integration.
 - Local validator coordination experiments.
 
-Selected source code is now being published incrementally after a limited file-level review. The first released component is a standalone Python peer-identity utility; the full private development repository and its Git history have not been published or certified as secret-free.
+Selected source code is now being published incrementally after a limited file-level review. The published components are a standalone Python peer-identity utility and an experimental vote-certificate signature verifier; the full private development repository and its Git history have not been published or certified as secret-free.
 
 ## Known limitations
 
@@ -49,8 +49,11 @@ A local test or certificate-verification result does not establish public-networ
 - [Peer identity utility](mg_peer_identity.py)
 - [Peer identity tests](tests/test_mg_peer_identity.py)
 - [Python dependencies](requirements.txt)
+- [Experimental certificate verifier](mg_chain_certificate.py)
+- [Certificate verifier tests](tests/test_mg_chain_certificate.py)
+- [Certificate verifier design and limitations](docs/CERTIFICATE_VERIFICATION.md)
 
-The utility creates or loads a local P-256 node identity, restricts the private-key file to owner-only permissions, and prints only the public peer ID and public key. It does not create validators, establish consensus, or make the network public.
+The identity utility creates or loads a local P-256 node identity, restricts the private-key file to owner-only permissions, and prints only the public peer ID and public key. The certificate verifier checks signatures and a quorum count for a supplied validator set. Neither component creates a live validator network, commits blocks, establishes consensus finality, or makes the network public.
 
 Run locally with Python 3.10+:
 
