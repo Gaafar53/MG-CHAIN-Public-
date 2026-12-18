@@ -28,7 +28,7 @@ The private development workspace has included work on:
 - Android-oriented client and local state integration.
 - Local validator coordination experiments.
 
-Selected source code is now being published incrementally after a limited file-level review. The published components are a standalone Python peer-identity utility, an experimental vote-certificate signature verifier, a narrow canonical block-envelope validator, and a pure in-memory MG Coin transfer state-transition prototype; the full private development repository and its Git history have not been published or certified as secret-free.
+Selected source code is now being published incrementally after a limited file-level review. The published components are a standalone Python peer-identity utility, an experimental vote-certificate signature verifier, a narrow canonical block-envelope validator, a pure in-memory MG Coin transfer state-transition prototype, and a staged validation pipeline that combines block checks, configured-validator signatures, and state execution; the full private development repository and its Git history have not been published or certified as secret-free.
 
 ## Known limitations
 
@@ -58,8 +58,11 @@ A local test or certificate-verification result does not establish public-networ
 - [Experimental MG Coin state engine](mg_chain_state.py)
 - [State transition tests](tests/test_mg_chain_state.py)
 - [State transition design and limitations](docs/STATE_TRANSITIONS.md)
+- [Staged block validation pipeline](mg_chain_pipeline.py)
+- [Pipeline tests](tests/test_mg_chain_pipeline.py)
+- [Pipeline design and limitations](docs/VALIDATION_PIPELINE.md)
 
-The identity utility creates or loads a local P-256 node identity, restricts the private-key file to owner-only permissions, and prints only the public peer ID and public key. The certificate verifier checks signatures and a quorum count for a supplied validator set. The block-envelope validator checks deterministic structure and hash/linkage only. The state engine applies a restricted set of in-memory transfer rules and checks supply conservation, but does not persist balances or commit blocks. These components do not create a live validator network, establish consensus finality, or make the network public.
+The identity utility creates or loads a local P-256 node identity, restricts the private-key file to owner-only permissions, and prints only the public peer ID and public key. The certificate verifier checks signatures and a quorum count for a supplied validator set. The block-envelope validator checks deterministic structure and hash/linkage only. The state engine applies a restricted set of in-memory transfer rules and checks supply conservation, but does not persist balances or commit blocks. The pipeline returns a candidate state only; it does not commit or persist it. These components do not create a live validator network, establish consensus finality, or make the network public.
 
 Run locally with Python 3.10+:
 
