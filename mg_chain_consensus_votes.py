@@ -302,9 +302,17 @@ class PrecommitGate:
                 or vote["parent_hash"] != self.parent_hash):
             raise PhaseVoteError("PREVOTE does not match the active round target")
         existing = self._prevotes.get(identity)
-        if existing is not None and existing != vote:
-            raise PhaseVoteError("Conflicting PREVOTE from validator")
-        self._prevotes[identity] = vote
+        if existing is not None:
+            # ECDSA signatures need not be deterministic. Compare the signed
+            # fields, not DER signature bytes, for identical retransmissions.
+            signed_fields = (
+                "network", "chain_id", "protocol_version", "height", "round",
+                "phase", "block_hash", "parent_hash", "validator_id",
+            )
+            if any(existing.get(field) != vote.get(field) for field in signed_fields):
+                raise PhaseVoteError("Conflicting PREVOTE from validator")
+        else:
+            self._prevotes[identity] = vote
         prevote_quorum = len(self._prevotes) >= self.validator_set.quorum
         lock_store_ready = False
         if prevote_quorum and self.lock_store is not None:
