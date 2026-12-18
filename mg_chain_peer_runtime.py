@@ -35,7 +35,7 @@ class PeerNodeRuntime:
     def __init__(
         self, *, signing_key, trusted_peers, replay_guard,
         max_connections=8, handshake_timeout=5, idle_timeout=15,
-        sync_provider=None,
+        sync_provider=None, vote_handler=None,
     ):
         if type(max_connections) is not int or not 1 <= max_connections <= 32:
             raise PeerRuntimeError("max_connections must be between 1 and 32")
@@ -50,8 +50,11 @@ class PeerNodeRuntime:
         self.handshake_timeout = float(handshake_timeout)
         self.idle_timeout = float(idle_timeout)
         self.sync_provider = sync_provider
+        self.vote_handler = vote_handler
         if sync_provider is not None and not callable(sync_provider):
             raise PeerRuntimeError("sync_provider must be callable")
+        if vote_handler is not None and not callable(vote_handler):
+            raise PeerRuntimeError("vote_handler must be callable")
         self._server = None
         self._active = 0
         self._closed = False
@@ -139,6 +142,30 @@ class PeerNodeRuntime:
                     "authenticated_peer_id": peer_id,
                     "active_connections": self._active,
                     "runtime": "LOOPBACK_EXPERIMENTAL",
+                }
+            elif (isinstance(message, dict) and set(message) == {"type", "vote"}
+                  and message.get("type") == "PHASE_VOTE"):
+                if self.vote_handler is None:
+                    raise PeerProtocolError("Phase-vote relay is not configured")
+                from mg_chain_consensus_votes import verify_phase_vote
+                vote = message["vote"]
+                if not isinstance(vote, dict):
+                    raise PeerProtocolError("Malformed phase vote relay")
+                validator_id = vote.get("validator_id")
+                try:
+                    verify_phase_vote(vote, self.trusted_peers[validator_id])
+                except Exception as error:
+                    raise PeerProtocolError("Relayed phase vote is not trusted or valid") from error
+                outcome = self.vote_handler(vote, authenticated_peer_id=peer_id)
+                if inspect.isawaitable(outcome):
+                    outcome = await asyncio.wait_for(outcome, timeout=self.idle_timeout)
+                if outcome is False:
+                    raise PeerProtocolError("Local vote handler rejected phase vote")
+                response = {
+                    "type": "VOTE_ACK",
+                    "accepted": True,
+                    "validator_id": validator_id,
+                    "phase": vote["phase"],
                 }
             elif (isinstance(message, dict) and set(message) == {"type", "from_height", "max_blocks"}
                   and message.get("type") == "SYNC_REQUEST"):
@@ -272,6 +299,64 @@ async def request_block_batch(
         }
     except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
         raise PeerRuntimeError("Peer synchronization request failed") from error
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
+
+
+async def send_phase_vote(
+    host, port, vote, *, signing_key, trusted_servers, timeout=5,
+):
+    """Relay one signed phase vote to an authenticated loopback peer.
+
+    The receiving node verifies the vote against its pinned validator keys.
+    Acceptance means the local callback accepted the message, not consensus
+    finality or block commitment.
+    """
+    host = _loopback_address(host)
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise PeerRuntimeError("port must be an integer from 1 to 65535")
+    if type(timeout) not in (int, float) or not 0.5 <= timeout <= 60:
+        raise PeerRuntimeError("timeout must be between 0.5 and 60 seconds")
+    if not isinstance(vote, dict):
+        raise PeerRuntimeError("vote must be a signed phase-vote object")
+    writer = None
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, limit=65536), timeout=float(timeout))
+        hello = create_hello(signing_key)
+        await asyncio.wait_for(write_frame(writer, hello), timeout=float(timeout))
+        challenge = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        verify_challenge(hello, challenge, trusted_servers)
+        auth = create_auth(signing_key, hello, challenge)
+        await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
+        ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        verify_ack(hello, challenge, ack, trusted_servers)
+        await asyncio.wait_for(write_frame(writer, {
+            "type": "PHASE_VOTE", "vote": vote,
+        }), timeout=float(timeout))
+        response = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        if (not isinstance(response, dict)
+                or set(response) != {"type", "accepted", "validator_id", "phase"}
+                or response.get("type") != "VOTE_ACK"
+                or response.get("accepted") is not True
+                or response.get("validator_id") != vote.get("validator_id")
+                or response.get("phase") != vote.get("phase")):
+            raise PeerRuntimeError("Peer rejected or malformed phase-vote acknowledgement")
+        return {
+            "authenticated": True,
+            "accepted": True,
+            "server_peer_id": challenge["server_peer_id"],
+            "validator_id": response["validator_id"],
+            "phase": response["phase"],
+            "finalized": False,
+        }
+    except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
+        raise PeerRuntimeError("Peer phase-vote relay failed") from error
     finally:
         if writer is not None:
             writer.close()
