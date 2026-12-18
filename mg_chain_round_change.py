@@ -218,6 +218,14 @@ class RoundChangeJournal:
                         "Conflicting round-change report refused for this slot")
                 db.execute("COMMIT")
                 return json.loads(row[1])
+            highest = db.execute(
+                """SELECT MAX(new_round) FROM round_change_messages
+                   WHERE validator_id=? AND height=?""",
+                (identity, height),
+            ).fetchone()[0]
+            if highest is not None and new_round < highest:
+                raise RoundChangeError(
+                    "Stale round-change destination refused for this height")
             db.execute(
                 """INSERT INTO round_change_messages
                    (validator_id,height,new_round,lock_json,message_json)
