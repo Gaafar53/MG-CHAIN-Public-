@@ -221,3 +221,61 @@ async def ping_peer(
                 await writer.wait_closed()
             except OSError:
                 pass
+
+
+async def request_block_batch(
+    host, port, *, signing_key, trusted_servers, from_height,
+    max_blocks=32, timeout=5,
+):
+    """Fetch a bounded batch; entries remain untrusted until locally validated."""
+    host = _loopback_address(host)
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise PeerRuntimeError("port must be an integer from 1 to 65535")
+    if type(from_height) is not int or from_height < 1:
+        raise PeerRuntimeError("from_height must be a positive integer")
+    if type(max_blocks) is not int or not 1 <= max_blocks <= 32:
+        raise PeerRuntimeError("max_blocks must be between 1 and 32")
+    if type(timeout) not in (int, float) or not 0.5 <= timeout <= 60:
+        raise PeerRuntimeError("timeout must be between 0.5 and 60 seconds")
+    writer = None
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, limit=65536), timeout=float(timeout))
+        hello = create_hello(signing_key)
+        await asyncio.wait_for(write_frame(writer, hello), timeout=float(timeout))
+        challenge = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        verify_challenge(hello, challenge, trusted_servers)
+        auth = create_auth(signing_key, hello, challenge)
+        await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
+        ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        verify_ack(hello, challenge, ack, trusted_servers)
+        await asyncio.wait_for(write_frame(writer, {
+            "type": "SYNC_REQUEST", "from_height": from_height,
+            "max_blocks": max_blocks,
+        }), timeout=float(timeout))
+        response = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        if (not isinstance(response, dict)
+                or set(response) != {"type", "network", "chain_id", "from_height", "entries"}
+                or response["type"] != "SYNC_BATCH"
+                or response["network"] != "MG-CHAIN"
+                or type(response["chain_id"]) is not int or response["chain_id"] != 7737005
+                or type(response["from_height"]) is not int or response["from_height"] != from_height
+                or not isinstance(response["entries"], list)
+                or len(response["entries"]) > max_blocks):
+            raise PeerRuntimeError("Peer returned an invalid synchronization batch")
+        return {
+            "authenticated": True,
+            "server_peer_id": challenge["server_peer_id"],
+            "from_height": from_height,
+            "entries": response["entries"],
+            "validated": False,
+        }
+    except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
+        raise PeerRuntimeError("Peer synchronization request failed") from error
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
