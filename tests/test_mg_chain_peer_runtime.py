@@ -113,7 +113,16 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["authenticated"])
         self.assertTrue(result["accepted"])
         self.assertEqual(result["phase"], "PREVOTE")
+        self.assertEqual(result["vote_count"], 1)
+        self.assertEqual(result["quorum_required"], 3)
+        self.assertFalse(result["quorum_reached"])
         self.assertFalse(result["finalized"])
+        duplicate = await send_phase_vote(
+            self.host, self.port, vote, signing_key=self.client,
+            trusted_servers={self.server_id: self.server_der},
+        )
+        self.assertTrue(duplicate["duplicate"])
+        self.assertEqual(duplicate["vote_count"], 1)
         stored = self.received_vote_store.get_votes(
             height=5, round_number=0, phase="PREVOTE",
             block_hash="a" * 64, parent_hash="b" * 64,
