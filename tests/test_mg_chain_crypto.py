@@ -48,11 +48,11 @@ class NativeCryptoBackendTests(unittest.TestCase):
         import base64
 
         legacy_pem = (
-            b"-----BEGIN EC PRIVATE KEY-----\\n"
-            b"MHcCAQEEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHoAoGCCqGSM49\\n"
-            b"AwEHoUQDQgAEjlM7b6C/e0YluzBmfAH7YH75+LioD+9bMAYocDGHsqNz6x294DMY\\n"
-            b"Nm0Gn4Om9ZAAU8c2M8sEGyHFXhqGwfQAtA==\\n"
-            b"-----END EC PRIVATE KEY-----\\n"
+            b"-----BEGIN EC PRIVATE KEY-----\n"
+            b"MHcCAQEEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHoAoGCCqGSM49\n"
+            b"AwEHoUQDQgAEjlM7b6C/e0YluzBmfAH7YH75+LioD+9bMAYocDGHsqNz6x294DMY\n"
+            b"Nm0Gn4Om9ZAAU8c2M8sEGyHFXhqGwfQAtA==\n"
+            b"-----END EC PRIVATE KEY-----\n"
         )
         expected_public_der = base64.b64decode(
             "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjlM7b6C/e0YluzBmfAH7YH75+LioD+9bMAYocDGHsqNz6x294DMYNm0Gn4Om9ZAAU8c2M8sEGyHFXhqGwfQAtA=="
