@@ -9,9 +9,9 @@ import json
 import sqlite3
 from pathlib import Path
 
-from ecdsa import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
-from ecdsa.der import UnexpectedDER
-from ecdsa.errors import MalformedPointError
+from mg_chain_crypto import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
+from mg_chain_crypto import UnexpectedDER
+from mg_chain_crypto import MalformedPointError
 
 from mg_chain_consensus import CHAIN_ID, NETWORK, PROTOCOL_VERSION, ValidatorSet
 
@@ -76,7 +76,7 @@ def sign_round_change(signing_key, *, height, new_round, lock=None):
     _validate_lock_report(lock, new_round)
     identity = _identity(signing_key)
     message = _unsigned(height, new_round, identity, lock)
-    signature = signing_key.sign_deterministic(
+    signature = signing_key.sign(
         _payload(message), hashfunc=hashlib.sha256,
         sigencode=util.sigencode_der,
     )
