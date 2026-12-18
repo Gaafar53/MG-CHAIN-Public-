@@ -1,0 +1,106 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from ecdsa import NIST256p, SigningKey
+
+from mg_chain_peer_protocol import (
+    PeerProtocolError, ReplayGuard, create_hello, verify_hello,
+    create_challenge, verify_challenge, create_auth, verify_auth,
+    create_ack, verify_ack, encode_frame, decode_frame,
+)
+
+
+class PeerProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.client = SigningKey.generate(curve=NIST256p)
+        self.server = SigningKey.generate(curve=NIST256p)
+        self.client_id, self.client_der = self._details(self.client)
+        self.server_id, self.server_der = self._details(self.server)
+        self.clients = {self.client_id: self.client_der}
+        self.servers = {self.server_id: self.server_der}
+        self.tmp = tempfile.TemporaryDirectory()
+        self.guard = ReplayGuard(str(Path(self.tmp.name) / "replay.sqlite"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    @staticmethod
+    def _details(key):
+        import hashlib
+        der = key.get_verifying_key().to_der()
+        return "mgp1-" + hashlib.sha256(der).hexdigest(), der
+
+    def handshake(self, nonce="01" * 32):
+        hello = create_hello(self.client, client_nonce=nonce)
+        self.assertEqual(verify_hello(hello, self.clients), self.client_id)
+        challenge = create_challenge(
+            hello, self.server, server_nonce="02" * 32)
+        verify_challenge(hello, challenge, self.servers)
+        auth = create_auth(self.client, hello, challenge)
+        result = verify_auth(
+            hello, challenge, auth, self.clients, self.guard)
+        ack = create_ack(self.server, hello, challenge, auth)
+        self.assertTrue(verify_ack(hello, challenge, ack, self.servers))
+        return hello, challenge, auth, result
+
+    def test_mutual_handshake_and_ack(self):
+        hello, challenge, auth, result = self.handshake()
+        self.assertEqual(result["peer_id"], self.client_id)
+        self.assertEqual(auth["type"], "AUTH")
+        self.assertEqual(challenge["server_peer_id"], self.server_id)
+        self.assertEqual(hello["network"], "MG-CHAIN")
+
+    def test_replayed_client_nonce_is_rejected(self):
+        hello = create_hello(self.client, client_nonce="03" * 32)
+        challenge = create_challenge(
+            hello, self.server, server_nonce="04" * 32)
+        auth = create_auth(self.client, hello, challenge)
+        verify_auth(hello, challenge, auth, self.clients, self.guard)
+        with self.assertRaisesRegex(PeerProtocolError, "Replayed"):
+            verify_auth(hello, challenge, auth, self.clients, self.guard)
+
+    def test_wrong_chain_or_untrusted_identity_rejected(self):
+        hello = create_hello(self.client, client_nonce="05" * 32)
+        wrong = dict(hello, chain_id=7777)
+        with self.assertRaisesRegex(PeerProtocolError, "mismatch"):
+            verify_hello(wrong, self.clients)
+        with self.assertRaisesRegex(PeerProtocolError, "trusted"):
+            verify_hello(hello, {})
+
+    def test_challenge_is_bound_to_client_nonce(self):
+        hello = create_hello(self.client, client_nonce="06" * 32)
+        challenge = create_challenge(
+            hello, self.server, server_nonce="07" * 32)
+        altered = dict(hello, client_nonce="08" * 32)
+        with self.assertRaisesRegex(PeerProtocolError, "not bound"):
+            verify_challenge(altered, challenge, self.servers)
+
+    def test_invalid_auth_signature_rejected(self):
+        hello = create_hello(self.client, client_nonce="09" * 32)
+        challenge = create_challenge(
+            hello, self.server, server_nonce="0a" * 32)
+        auth = create_auth(self.client, hello, challenge)
+        bad = dict(auth, signature="AAAA")
+        with self.assertRaisesRegex(PeerProtocolError, "Invalid client"):
+            verify_auth(hello, challenge, bad, self.clients, self.guard)
+
+    def test_frame_round_trip_and_size_limits(self):
+        message = {"type": "PING", "height": 12}
+        self.assertEqual(decode_frame(encode_frame(message)), message)
+        with self.assertRaisesRegex(PeerProtocolError, "length"):
+            decode_frame((MAX_FRAME_BYTES + 1).to_bytes(4, "big"))
+        with self.assertRaisesRegex(PeerProtocolError, "mismatch"):
+            decode_frame(encode_frame(message) + b"x")
+
+    def test_replay_guard_survives_reopen(self):
+        path = str(Path(self.tmp.name) / "persistent.sqlite")
+        first = ReplayGuard(path)
+        first.consume(self.client_id, "0b" * 32, now=1000)
+        second = ReplayGuard(path)
+        with self.assertRaisesRegex(PeerProtocolError, "Replayed"):
+            second.consume(self.client_id, "0b" * 32, now=1001)
+
+
+if __name__ == "__main__":
+    unittest.main()
