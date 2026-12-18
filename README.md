@@ -90,6 +90,8 @@ Keep the generated `.mg_chain_node_identity.pem` private. It is excluded by `.gi
 
 ## Project documentation
 
+- [Public testnet roadmap and launch gates](docs/PUBLIC_TESTNET_ROADMAP.md)
+
 - [Production readiness checklist](docs/PRODUCTION_READINESS.md)
 - [Validator status and limitations](docs/VALIDATOR_STATUS.md)
 - [Contribution guidelines](CONTRIBUTING.md)
