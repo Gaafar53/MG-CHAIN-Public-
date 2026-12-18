@@ -160,6 +160,7 @@ class CandidateStore:
             "block": block,
             "candidate_state": state,
             "certificate": certificate,
+            "votes": votes,
             "state_root": row[2],
             "committed": False,
             "finalized": False,
