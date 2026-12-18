@@ -28,9 +28,19 @@ class ValidatorSetTests(unittest.TestCase):
         self.assertEqual(first.validator_ids, second.validator_ids)
 
     def test_rejects_non_bft_validator_counts(self):
-        for count in (0, 1, 3, 5, 6, 7):
+        for count in (0, 1, 3):
             with self.subTest(count=count):
                 subset = dict(list(self.public_keys.items())[:count])
+                with self.assertRaises(ConsensusConfigError):
+                    ValidatorSet(subset)
+        for count in (5, 6, 7):
+            with self.subTest(count=count):
+                keys = [SigningKey.generate(curve=NIST256p) for _ in range(count)]
+                subset = {
+                    validator_id(key.get_verifying_key().to_der()):
+                        key.get_verifying_key().to_der()
+                    for key in keys
+                }
                 with self.assertRaises(ConsensusConfigError):
                     ValidatorSet(subset)
 
