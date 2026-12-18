@@ -1,7 +1,8 @@
 """Phase-specific MG-CHAIN vote signing with durable anti-equivocation.
 
-Experimental local signing journal only. It does not implement networking,
-locking proofs, quorum collection, block commit, or consensus finality.
+Experimental phase-vote journal and local PRECOMMIT gate only. It does not
+implement networking, formal lock/unlock proofs, round changes, block commit,
+or consensus finality.
 """
 import base64
 import hashlib
@@ -17,7 +18,7 @@ from ecdsa.errors import MalformedPointError
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
 PROTOCOL_VERSION = 1
-DOMAIN = b"MG-CHAIN-PHASE-VOTE-v1\\x00"
+DOMAIN = b"MG-CHAIN-PHASE-VOTE-v1\x00"
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 PHASES = {"PREVOTE", "PRECOMMIT"}
 
