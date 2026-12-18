@@ -176,6 +176,12 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 "8.8.8.8", 12345, signing_key=self.client,
                 trusted_servers={self.server_id: self.server_der})
 
+    async def test_runtime_rejects_invalid_bind_host_types_and_names(self):
+        for host in (None, "", "localhost", "example.com", 123):
+            with self.subTest(host=host):
+                with self.assertRaises(PeerRuntimeError):
+                    await self.runtime.start(host=host, port=0)
+
     async def test_untrusted_peer_is_closed(self):
         stranger = SigningKey.generate(curve=NIST256p)
         stranger_id, stranger_der = self._details(stranger)
