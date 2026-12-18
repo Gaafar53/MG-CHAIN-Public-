@@ -6,6 +6,7 @@ on:
       - "mg_peer_identity.py"
       - "mg_chain_certificate.py"
       - "mg_chain_block.py"
+      - "mg_chain_state.py"
       - "tests/**"
       - "requirements.txt"
       - ".github/workflows/python-tests.yml"
