@@ -143,11 +143,43 @@ class PhaseVoteJournal:
         return db
 
     def sign_once(self, signing_key, *, height, round_number, phase,
-                  block_hash, parent_hash):
+                  block_hash, parent_hash, prevote_evidence=None,
+                  validator_public_keys=None):
         _validate_target(height=height, round_number=round_number,
                          phase=phase, block_hash=block_hash,
                          parent_hash=parent_hash)
         identity = _identity(signing_key)
+        if phase == "PRECOMMIT":
+            if not isinstance(validator_public_keys, dict) or not isinstance(prevote_evidence, list):
+                raise PhaseVoteError("PRECOMMIT requires verified PREVOTE quorum evidence")
+            from mg_chain_consensus import ValidatorSet
+            try:
+                validator_set = ValidatorSet(validator_public_keys)
+            except Exception as error:
+                raise PhaseVoteError("Invalid PRECOMMIT validator set") from error
+            if identity not in validator_set.validator_ids:
+                raise PhaseVoteError("Local signer is not in the validator set")
+            seen = set()
+            for evidence in prevote_evidence:
+                if not isinstance(evidence, dict) or evidence.get("phase") != "PREVOTE":
+                    raise PhaseVoteError("PRECOMMIT evidence must contain PREVOTE messages only")
+                voter = evidence.get("validator_id")
+                try:
+                    key_der = validator_set.public_key(voter)
+                    verify_phase_vote(evidence, key_der)
+                except Exception as error:
+                    raise PhaseVoteError("Invalid PREVOTE quorum evidence") from error
+                if (evidence["height"] != height or evidence["round"] != round_number
+                        or evidence["block_hash"] != block_hash
+                        or evidence["parent_hash"] != parent_hash):
+                    raise PhaseVoteError("PREVOTE evidence target mismatch")
+                if voter in seen:
+                    raise PhaseVoteError("Duplicate PREVOTE evidence")
+                seen.add(voter)
+            if len(seen) < validator_set.quorum:
+                raise PhaseVoteError("PREVOTE quorum not reached; PRECOMMIT refused")
+            if identity not in seen:
+                raise PhaseVoteError("Local validator must PREVOTE before PRECOMMIT")
         unsigned = {
             "network": NETWORK, "chain_id": CHAIN_ID,
             "protocol_version": PROTOCOL_VERSION,
@@ -272,6 +304,11 @@ class PrecommitGate:
             signing_key, height=self.height, round_number=self.round_number,
             phase="PRECOMMIT", block_hash=self.block_hash,
             parent_hash=self.parent_hash,
+            prevote_evidence=list(self._prevotes.values()),
+            validator_public_keys={
+                identity: self.validator_set.public_key(identity)
+                for identity in self.validator_set.validator_ids
+            },
         )
 
     @property
