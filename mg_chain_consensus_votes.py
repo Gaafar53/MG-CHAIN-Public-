@@ -305,12 +305,27 @@ class PrecommitGate:
         if existing is not None and existing != vote:
             raise PhaseVoteError("Conflicting PREVOTE from validator")
         self._prevotes[identity] = vote
+        prevote_quorum = len(self._prevotes) >= self.validator_set.quorum
+        lock_store_ready = False
+        if prevote_quorum and self.lock_store is not None:
+            from mg_chain_locking import LockStateStore
+            lock_store_ready = (
+                isinstance(self.lock_store, LockStateStore)
+                and self.lock_store.validator_set.validator_ids
+                    == self.validator_set.validator_ids
+                and all(
+                    self.lock_store.validator_set.public_key(validator_id)
+                    == self.validator_set.public_key(validator_id)
+                    for validator_id in self.validator_set.validator_ids
+                )
+            )
         return {
             "accepted": True,
             "prevote_count": len(self._prevotes),
             "quorum_required": self.validator_set.quorum,
-            "prevote_quorum": len(self._prevotes) >= self.validator_set.quorum,
-            "precommit_allowed": len(self._prevotes) >= self.validator_set.quorum,
+            "prevote_quorum": prevote_quorum,
+            "lock_store_ready": lock_store_ready,
+            "precommit_allowed": prevote_quorum and lock_store_ready,
         }
 
     def make_precommit(self, signing_key):
