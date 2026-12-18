@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from mg_chain_state import StateTransitionError, state_root, validate_state
+from mg_chain_pipeline import PipelineError, validate_and_stage_block
 
 MAX_RECORD_BYTES = 16 * 1024 * 1024
 
@@ -46,9 +47,13 @@ class CandidateStore:
                     state_root TEXT NOT NULL,
                     block_json BLOB NOT NULL,
                     state_json BLOB NOT NULL,
-                    certificate_json BLOB NOT NULL
+                    certificate_json BLOB NOT NULL,
+                    votes_json BLOB NOT NULL
                 )
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(candidates)")}
+            if "votes_json" not in columns:
+                db.execute("ALTER TABLE candidates ADD COLUMN votes_json BLOB")
             db.execute(
                 "CREATE INDEX IF NOT EXISTS candidates_height_idx "
                 "ON candidates(height)"
@@ -93,7 +98,8 @@ class CandidateStore:
         block_bytes = _json_bytes(block)
         state_bytes = _json_bytes(candidate["candidate_state"])
         certificate_bytes = _json_bytes(candidate.get("certificate"))
-        if max(len(block_bytes), len(state_bytes), len(certificate_bytes)) > MAX_RECORD_BYTES:
+        votes_bytes = _json_bytes(candidate.get("votes"))
+        if max(len(block_bytes), len(state_bytes), len(certificate_bytes), len(votes_bytes)) > MAX_RECORD_BYTES:
             raise CandidateStoreError("Candidate record exceeds size limit")
 
         try:
@@ -102,12 +108,12 @@ class CandidateStore:
                 db.execute(
                     """INSERT INTO candidates
                     (block_hash, height, parent_hash, state_root,
-                     block_json, state_json, certificate_json)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                     block_json, state_json, certificate_json, votes_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         candidate["block_hash"], candidate["height"],
                         block["parent_hash"], calculated_root,
-                        block_bytes, state_bytes, certificate_bytes,
+                        block_bytes, state_bytes, certificate_bytes, votes_bytes,
                     ),
                 )
                 db.execute("COMMIT")
@@ -130,7 +136,7 @@ class CandidateStore:
         with self._connect() as db:
             row = db.execute(
                 """SELECT height, parent_hash, state_root, block_json,
-                          state_json, certificate_json
+                          state_json, certificate_json, votes_json
                    FROM candidates WHERE block_hash = ?""",
                 (block_hash,),
             ).fetchone()
@@ -140,6 +146,7 @@ class CandidateStore:
             block = json.loads(row[3])
             state = json.loads(row[4])
             certificate = json.loads(row[5])
+            votes = json.loads(row[6])
             validate_state(state)
             if state_root(state) != row[2]:
                 raise CandidateStoreError("Recovered state root mismatch")
@@ -156,6 +163,47 @@ class CandidateStore:
             "state_root": row[2],
             "committed": False,
             "finalized": False,
+        }
+
+
+    def verify_recovered_candidate(
+        self, block_hash, validator_public_keys, parent_state, *,
+        expected_parent_hash, round_number,
+    ):
+        """Re-run block, signature-quorum, and state execution checks after restart.
+
+        The caller must supply a trusted parent state and validator configuration.
+        This does not establish independent operators, consensus finality, or commit.
+        """
+        recovered = self.get_candidate(block_hash)
+        if recovered is None:
+            return None
+        try:
+            result = validate_and_stage_block(
+                recovered["block"], recovered["votes"], validator_public_keys,
+                parent_state,
+                expected_height=recovered["block"]["height"],
+                expected_parent_hash=expected_parent_hash,
+                round_number=round_number,
+            )
+        except (PipelineError, KeyError, TypeError) as error:
+            raise CandidateStoreError("Recovered candidate failed full revalidation") from error
+        if (
+            result["block_hash"] != block_hash
+            or result["candidate_state_root"] != recovered["state_root"]
+            or result["candidate_state"] != recovered["candidate_state"]
+        ):
+            raise CandidateStoreError("Recovered candidate does not match re-executed state")
+        return {
+            "valid": True,
+            "block_hash": block_hash,
+            "height": result["height"],
+            "state_root": result["candidate_state_root"],
+            "signature_quorum_verified": True,
+            "state_reexecution_verified": True,
+            "committed": False,
+            "finalized": False,
+            "canonical_chain_changed": False,
         }
 
     def list_candidates(self, limit=100):
