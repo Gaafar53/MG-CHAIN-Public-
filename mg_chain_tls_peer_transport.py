@@ -257,3 +257,46 @@ async def request_tls_block_batch(
                 await writer.wait_closed()
             except OSError:
                 pass
+
+
+async def fetch_and_validate_tls_block_batch(
+    host, port, *, signing_key, trusted_servers, ssl_context,
+    server_hostname, trusted_server_fingerprints, validator_public_keys,
+    parent_state, start_height, start_parent_hash, max_blocks=32, timeout=5,
+):
+    """Fetch over pinned TLS, then verify quorum, continuity, and execution.
+
+    The result is staged in memory only. This helper never persists, commits,
+    finalizes, or changes a canonical chain tip.
+    """
+    from mg_chain_sync import BlockSyncError, validate_block_batch
+
+    response = await request_tls_block_batch(
+        host, port, signing_key=signing_key,
+        trusted_servers=trusted_servers, ssl_context=ssl_context,
+        server_hostname=server_hostname,
+        trusted_server_fingerprints=trusted_server_fingerprints,
+        from_height=start_height, max_blocks=max_blocks, timeout=timeout,
+    )
+    try:
+        validation = validate_block_batch(
+            response["entries"], validator_public_keys, parent_state,
+            start_height=start_height,
+            start_parent_hash=start_parent_hash,
+        )
+    except BlockSyncError as error:
+        raise TLSPeerTransportError(
+            "TLS peer supplied a block batch that failed local validation"
+        ) from error
+
+    return {
+        "authenticated": True,
+        "server_peer_id": response["server_peer_id"],
+        "transport": response["transport"],
+        "validation": validation,
+        "validated": True,
+        "persisted": False,
+        "committed": False,
+        "finalized": False,
+        "canonical_chain_changed": False,
+    }
