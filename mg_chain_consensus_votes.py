@@ -145,7 +145,7 @@ class PhaseVoteJournal:
 
     def sign_once(self, signing_key, *, height, round_number, phase,
                   block_hash, parent_hash, prevote_evidence=None,
-                  validator_public_keys=None):
+                  validator_public_keys=None, lock_store=None):
         _validate_target(height=height, round_number=round_number,
                          phase=phase, block_hash=block_hash,
                          parent_hash=parent_hash)
@@ -181,6 +181,20 @@ class PhaseVoteJournal:
                 raise PhaseVoteError("PREVOTE quorum not reached; PRECOMMIT refused")
             if identity not in seen:
                 raise PhaseVoteError("Local validator must PREVOTE before PRECOMMIT")
+            if not callable(getattr(lock_store, "apply_prevote_quorum", None)):
+                raise PhaseVoteError("PRECOMMIT requires a durable validator lock store")
+            try:
+                lock = lock_store.apply_prevote_quorum(
+                    prevote_evidence, height=height, round_number=round_number,
+                    block_hash=block_hash, parent_hash=parent_hash,
+                )
+            except Exception as error:
+                raise PhaseVoteError("PRECOMMIT refused because durable lock transition failed") from error
+            if (not lock.get("locked") or lock.get("height") != height
+                    or lock.get("round") != round_number
+                    or lock.get("block_hash") != block_hash
+                    or lock.get("parent_hash") != parent_hash):
+                raise PhaseVoteError("PRECOMMIT refused because durable lock does not match target")
         unsigned = {
             "network": NETWORK, "chain_id": CHAIN_ID,
             "protocol_version": PROTOCOL_VERSION,
@@ -248,7 +262,7 @@ class PrecommitGate:
     """
 
     def __init__(self, validator_set, journal, *, height, round_number,
-                 block_hash, parent_hash):
+                 block_hash, parent_hash, lock_store=None):
         from mg_chain_consensus import ValidatorSet
         if not isinstance(validator_set, ValidatorSet):
             raise PhaseVoteError("A validated fixed validator set is required")
@@ -257,6 +271,7 @@ class PrecommitGate:
                          parent_hash=parent_hash)
         self.validator_set = validator_set
         self.journal = journal
+        self.lock_store = lock_store
         self.height = height
         self.round_number = round_number
         self.block_hash = block_hash
@@ -310,6 +325,7 @@ class PrecommitGate:
                 identity: self.validator_set.public_key(identity)
                 for identity in self.validator_set.validator_ids
             },
+            lock_store=self.lock_store,
         )
 
     @property
