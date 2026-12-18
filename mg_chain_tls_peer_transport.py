@@ -177,3 +177,83 @@ async def ping_tls_peer(
                 await writer.wait_closed()
             except OSError:
                 pass
+
+
+
+async def request_tls_block_batch(
+    host, port, *, signing_key, trusted_servers, ssl_context,
+    server_hostname, trusted_server_fingerprints, from_height,
+    max_blocks=32, timeout=5,
+):
+    """Fetch a bounded batch over pinned TLS; entries remain untrusted."""
+    host = _loopback(host)
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise TLSPeerTransportError("port must be an integer from 1 to 65535")
+    if type(from_height) is not int or from_height < 1:
+        raise TLSPeerTransportError("from_height must be a positive integer")
+    if type(max_blocks) is not int or not 1 <= max_blocks <= 32:
+        raise TLSPeerTransportError("max_blocks must be between 1 and 32")
+    if type(timeout) not in (int, float) or not 0.5 <= timeout <= 30:
+        raise TLSPeerTransportError("timeout must be between 0.5 and 30 seconds")
+
+    reader = writer = None
+    try:
+        reader, writer = await open_tls_peer_connection(
+            host, port, ssl_context=ssl_context,
+            server_hostname=server_hostname,
+            trusted_server_fingerprints=trusted_server_fingerprints,
+            timeout=timeout,
+        )
+        hello = create_hello(signing_key)
+        await asyncio.wait_for(write_frame(writer, hello), timeout=float(timeout))
+        challenge = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        verify_challenge(hello, challenge, trusted_servers)
+        tls_peer_id = getattr(writer, "mg_tls_peer_id", None)
+        if tls_peer_id != challenge.get("server_peer_id"):
+            raise TLSPeerTransportError(
+                "TLS certificate identity does not match signed server identity"
+            )
+        auth = create_auth(signing_key, hello, challenge)
+        await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
+        ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        verify_ack(hello, challenge, ack, trusted_servers)
+        await asyncio.wait_for(write_frame(writer, {
+            "type": "SYNC_REQUEST",
+            "from_height": from_height,
+            "max_blocks": max_blocks,
+        }), timeout=float(timeout))
+        response = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        if (not isinstance(response, dict)
+                or set(response) != {
+                    "type", "network", "chain_id", "from_height", "entries"
+                }
+                or response.get("type") != "SYNC_BATCH"
+                or response.get("network") != "MG-CHAIN"
+                or type(response.get("chain_id")) is not int
+                or response.get("chain_id") != 7737005
+                or type(response.get("from_height")) is not int
+                or response.get("from_height") != from_height
+                or not isinstance(response.get("entries"), list)
+                or len(response["entries"]) > max_blocks):
+            raise TLSPeerTransportError("Peer returned an invalid TLS sync batch")
+        return {
+            "authenticated": True,
+            "server_peer_id": challenge["server_peer_id"],
+            "from_height": from_height,
+            "entries": response["entries"],
+            "transport": "TLS1.3_LOOPBACK_ONLY",
+            "validated": False,
+            "committed": False,
+            "finalized": False,
+        }
+    except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
+        raise TLSPeerTransportError(
+            "TLS peer synchronization request failed"
+        ) from error
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
