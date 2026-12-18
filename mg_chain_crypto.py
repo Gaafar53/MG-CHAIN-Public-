@@ -182,7 +182,13 @@ class SigningKey:
     def from_string(cls, secret, *, curve=NIST256p):
         if curve is not NIST256p or not isinstance(secret, bytes) or len(secret) != 32:
             raise CryptoBackendError("A 32-byte P-256 private scalar is required")
-        return cls(ec.derive_private_key(int.from_bytes(secret, "big"), _CURVE()))
+        scalar = int.from_bytes(secret, "big")
+        if scalar < 1:
+            raise CryptoBackendError("P-256 private scalar must be positive")
+        try:
+            return cls(ec.derive_private_key(scalar, _CURVE()))
+        except ValueError as error:
+            raise CryptoBackendError("P-256 private scalar is out of range") from error
 
     @classmethod
     def from_secret_exponent(cls, secret, *, curve=NIST256p):
