@@ -58,6 +58,7 @@ def validate_and_stage_block(
         "height": block["height"],
         "block_hash": envelope["block_hash"],
         "certificate": certificate,
+        "votes": votes,
         "transaction_count": execution["transaction_count"],
         "candidate_state": execution["state"],
         "candidate_state_root": execution["state_root"],
