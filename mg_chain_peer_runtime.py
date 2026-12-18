@@ -136,6 +136,9 @@ class PeerNodeRuntime:
         hello = await asyncio.wait_for(
             read_frame(reader), timeout=self.handshake_timeout)
         peer_id = verify_hello(hello, self.trusted_peers)
+        tls_peer_id = getattr(writer, "mg_tls_peer_id", None)
+        if tls_peer_id is not None and tls_peer_id != peer_id:
+            raise PeerProtocolError("TLS certificate identity does not match signed peer identity")
         challenge = create_challenge(hello, self.signing_key)
         await asyncio.wait_for(
             write_frame(writer, challenge), timeout=self.handshake_timeout)
