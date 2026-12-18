@@ -1,8 +1,8 @@
-"""Isolated protocol-v2 vote verification and durable PREVOTE journal.
+"""Isolated protocol-v2 PREVOTE journal with conservative durable locking.
 
-This is a signing/persistence foundation only. PRECOMMIT signing, round changes,
-locks, commits, and finality are deliberately unavailable until a reviewed
-v2 locking state machine exists. It never imports or reuses v1 vote signatures.
+Conflicting cross-round PREVOTEs are refused after a lock. No unlock,
+PRECOMMIT, commit, or finality path is provided. This deliberately sacrifices
+liveness until a separately reviewed higher-round proof protocol exists.
 """
 import base64
 import hashlib
@@ -116,6 +116,15 @@ class V2PrevoteJournal:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""
+                CREATE TABLE IF NOT EXISTS v2_height_locks (
+                    height INTEGER PRIMARY KEY,
+                    round INTEGER NOT NULL,
+                    block_hash TEXT NOT NULL,
+                    parent_hash TEXT NOT NULL,
+                    proof_json BLOB NOT NULL
+                )
+            """)
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS v2_prevotes (
                     validator_id TEXT NOT NULL,
                     height INTEGER NOT NULL,
@@ -132,6 +141,92 @@ class V2PrevoteJournal:
         db.execute("PRAGMA busy_timeout=10000")
         db.execute("PRAGMA synchronous=FULL")
         return db
+
+    @property
+    def quorum(self):
+        return 2 * ((len(self.validator_public_keys) - 1) // 3) + 1
+
+    def get_lock(self, height):
+        if type(height) is not int or height < 1:
+            raise V2VoteError("Height must be a positive integer")
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT round,block_hash,parent_hash,proof_json "
+                "FROM v2_height_locks WHERE height=?", (height,),
+            ).fetchone()
+        if row is None:
+            return {"height": height, "locked": False, "round": None,
+                    "block_hash": None, "parent_hash": None, "proof": []}
+        return {"height": height, "locked": True, "round": row[0],
+                "block_hash": row[1], "parent_hash": row[2],
+                "proof": json.loads(row[3])}
+
+    def apply_prevote_quorum_lock(self, votes, *, height, round_number,
+                                  block_hash, parent_hash):
+        """Persist a lock from a matching V2 PREVOTE quorum.
+
+        Existing locks can advance only for the same block and parent. A
+        conflicting target is never unlocked by this experimental API.
+        """
+        _validate_fields(height=height, round_number=round_number,
+                         phase="PREVOTE", block_hash=block_hash,
+                         parent_hash=parent_hash)
+        if not isinstance(votes, list):
+            raise V2VoteError("PREVOTE proof must be a list")
+        seen = set()
+        for vote in votes:
+            if not isinstance(vote, dict) or vote.get("phase") != "PREVOTE":
+                raise V2VoteError("Lock proof must contain V2 PREVOTE messages")
+            identity = vote.get("validator_id")
+            public_key = self.validator_public_keys.get(identity)
+            if public_key is None:
+                raise V2VoteError("Unknown PREVOTE signer")
+            verify_v2_vote(vote, public_key)
+            if (vote["height"] != height or vote["round"] != round_number
+                    or vote["block_hash"] != block_hash
+                    or vote["parent_hash"] != parent_hash):
+                raise V2VoteError("PREVOTE proof target mismatch")
+            if identity in seen:
+                raise V2VoteError("Duplicate PREVOTE signer")
+            seen.add(identity)
+        if len(seen) < self.quorum:
+            raise V2VoteError("PREVOTE quorum not reached")
+
+        encoded = json.dumps(votes, sort_keys=True, separators=(",", ":"))
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT round,block_hash,parent_hash FROM v2_height_locks "
+                "WHERE height=?", (height,),
+            ).fetchone()
+            if row is not None:
+                old_round, old_hash, old_parent = row
+                if parent_hash != old_parent or block_hash != old_hash:
+                    raise V2VoteError(
+                        "Conflicting target cannot replace an existing V2 lock"
+                    )
+                if round_number < old_round:
+                    raise V2VoteError("Stale PREVOTE proof cannot change the V2 lock")
+                if round_number == old_round:
+                    db.execute("COMMIT")
+                    return self.get_lock(height)
+            db.execute("""
+                INSERT INTO v2_height_locks
+                    (height,round,block_hash,parent_hash,proof_json)
+                VALUES (?,?,?,?,?)
+                ON CONFLICT(height) DO UPDATE SET
+                    round=excluded.round, block_hash=excluded.block_hash,
+                    parent_hash=excluded.parent_hash, proof_json=excluded.proof_json
+            """, (height, round_number, block_hash, parent_hash, encoded))
+            db.execute("COMMIT")
+            return self.get_lock(height)
+        except Exception:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        finally:
+            db.close()
 
     def sign_prevote_once(self, signing_key, *, height, round_number,
                           block_hash, parent_hash):
@@ -155,6 +250,18 @@ class V2PrevoteJournal:
         db = self._connect()
         try:
             db.execute("BEGIN IMMEDIATE")
+            lock = db.execute(
+                "SELECT round,block_hash,parent_hash FROM v2_height_locks WHERE height=?",
+                (height,),
+            ).fetchone()
+            if lock is not None:
+                locked_round, locked_hash, locked_parent = lock
+                if parent_hash != locked_parent or block_hash != locked_hash:
+                    raise V2VoteError(
+                        "Conflicting PREVOTE refused by durable V2 height lock"
+                    )
+                if round_number < locked_round:
+                    raise V2VoteError("Stale PREVOTE refused by durable V2 height lock")
             row = db.execute(
                 """SELECT block_hash,parent_hash,vote_json FROM v2_prevotes
                    WHERE validator_id=? AND height=? AND round=?""",
