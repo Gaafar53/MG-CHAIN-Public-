@@ -10,7 +10,9 @@ from mg_chain_peer_protocol import ReplayGuard
 from mg_chain_peer_runtime import PeerNodeRuntime
 from mg_chain_sync_service import (
     PeerSyncServiceError, fetch_and_validate_peer_batch,
+    fetch_validate_and_journal_peer_batch,
 )
+from mg_chain_peer_sync_store import PeerSyncJournal
 
 
 class PeerSyncServiceTests(unittest.IsolatedAsyncioTestCase):
