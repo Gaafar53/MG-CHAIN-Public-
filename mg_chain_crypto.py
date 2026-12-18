@@ -1,9 +1,9 @@
-"""Native OpenSSL-backed P-256 key handling for MG-CHAIN.
+"""OpenSSL-backed P-256 key and ECDSA compatibility interface for MG-CHAIN.
 
-This module is the first migration slice away from the pure-Python ecdsa
-package. It intentionally exposes only key loading, generation, PEM storage,
-and canonical SubjectPublicKeyInfo DER. Signing/verification call sites are
-migrated separately so existing wire formats and golden vectors can be tested.
+Key generation, loading, serialization, signing, and verification are delegated
+to cryptography's native OpenSSL-backed implementation. The compatibility
+surface preserves the repository's P-256 and ASN.1 DER formats; it does not
+promise deterministic ECDSA signatures or encrypted-PEM loading.
 """
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -31,7 +31,7 @@ def generate_private_key():
 
 
 def load_private_key(pem_bytes):
-    """Load an unencrypted or encrypted PEM private key without exporting it."""
+    """Load an unencrypted PEM private key without exporting it."""
     if not isinstance(pem_bytes, bytes) or not pem_bytes:
         raise CryptoBackendError("Private key PEM must be non-empty bytes")
     try:
