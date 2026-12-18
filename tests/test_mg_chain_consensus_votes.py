@@ -150,5 +150,67 @@ class PhaseVoteJournalTests(unittest.TestCase):
             gate.add_prevote(wrong)
 
 
+
+    def _build_precommit_certificate(self, height=20):
+        import hashlib
+        from mg_chain_consensus import ValidatorSet
+        from mg_chain_consensus_votes import PrecommitGate
+        keys = [SigningKey.generate(curve=NIST256p) for _ in range(4)]
+        public = {"mgp1-" + hashlib.sha256(k.get_verifying_key().to_der()).hexdigest():
+                  k.get_verifying_key().to_der() for k in keys}
+        validator_set = ValidatorSet(public)
+        prevotes = []
+        for i, key in enumerate(keys[:3]):
+            journal = PhaseVoteJournal(str(Path(self.temp.name) / f"cert-pv-{height}-{i}.sqlite"))
+            prevotes.append(journal.sign_once(
+                key, height=height, round_number=0, phase="PREVOTE",
+                block_hash=self.a, parent_hash=self.parent))
+        precommits = []
+        for i, key in enumerate(keys[:3]):
+            gate = PrecommitGate(
+                validator_set,
+                PhaseVoteJournal(str(Path(self.temp.name) / f"cert-pc-{height}-{i}.sqlite")),
+                height=height, round_number=0, block_hash=self.a,
+                parent_hash=self.parent)
+            for vote in prevotes:
+                gate.add_prevote(vote)
+            precommits.append(gate.make_precommit(key))
+        return validator_set, precommits
+
+    def test_precommit_certificate_requires_verified_quorum(self):
+        from mg_chain_consensus_votes import verify_precommit_certificate
+        validator_set, votes = self._build_precommit_certificate()
+        result = verify_precommit_certificate(
+            votes, validator_set, height=20, round_number=0,
+            block_hash=self.a, parent_hash=self.parent)
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["precommit_count"], 3)
+        self.assertFalse(result["finalized"])
+
+    def test_precommit_certificate_rejects_duplicate_validator(self):
+        from mg_chain_consensus_votes import verify_precommit_certificate
+        validator_set, votes = self._build_precommit_certificate(height=21)
+        with self.assertRaisesRegex(PhaseVoteError, "Duplicate"):
+            verify_precommit_certificate(
+                [votes[0], votes[1], votes[0]], validator_set, height=21,
+                round_number=0, block_hash=self.a, parent_hash=self.parent)
+
+    def test_precommit_certificate_rejects_wrong_target(self):
+        from mg_chain_consensus_votes import verify_precommit_certificate
+        validator_set, votes = self._build_precommit_certificate(height=22)
+        with self.assertRaisesRegex(PhaseVoteError, "target mismatch"):
+            verify_precommit_certificate(
+                votes, validator_set, height=22, round_number=0,
+                block_hash=self.b, parent_hash=self.parent)
+
+    def test_precommit_certificate_rejects_insufficient_quorum(self):
+        from mg_chain_consensus_votes import verify_precommit_certificate
+        validator_set, votes = self._build_precommit_certificate(height=23)
+        with self.assertRaisesRegex(PhaseVoteError, "quorum"):
+            verify_precommit_certificate(
+                votes[:2], validator_set, height=23, round_number=0,
+                block_hash=self.a, parent_hash=self.parent)
+
+
 if __name__ == "__main__":
     unittest.main()
