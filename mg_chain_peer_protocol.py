@@ -362,6 +362,19 @@ def encode_frame(message):
     return len(payload).to_bytes(4, "big") + payload
 
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise PeerProtocolError("Duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value):
+    raise PeerProtocolError("Non-finite JSON numbers are not allowed")
+
+
 def decode_frame(frame):
     """Decode exactly one complete bounded frame."""
     if not isinstance(frame, bytes) or len(frame) < 4:
@@ -372,7 +385,11 @@ def decode_frame(frame):
     if len(frame) != length + 4:
         raise PeerProtocolError("Peer frame length mismatch")
     try:
-        message = json.loads(frame[4:].decode("ascii"))
+        message = json.loads(
+            frame[4:].decode("ascii"),
+            object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_json_constant,
+        )
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise PeerProtocolError("Invalid peer frame JSON") from error
     if not isinstance(message, dict):
