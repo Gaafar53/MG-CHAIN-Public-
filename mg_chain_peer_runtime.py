@@ -6,7 +6,6 @@ PING/PONG and a read-only STATUS response. It is not a public P2P service.
 """
 import asyncio
 import ipaddress
-import time
 
 from mg_chain_peer_protocol import (
     PeerProtocolError, ReplayGuard, create_hello, verify_hello,
@@ -91,10 +90,7 @@ class PeerNodeRuntime:
             return
         self._active += 1
         try:
-            await asyncio.wait_for(
-                self._serve_authenticated_peer(reader, writer),
-                timeout=self.handshake_timeout + self.idle_timeout,
-            )
+            await self._serve_authenticated_peer(reader, writer)
         except (PeerProtocolError, PeerRuntimeError, asyncio.TimeoutError,
                 asyncio.IncompleteReadError, ConnectionError, OSError):
             pass
