@@ -11,9 +11,9 @@ import re
 import sqlite3
 from pathlib import Path
 
-from ecdsa import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
-from ecdsa.der import UnexpectedDER
-from ecdsa.errors import MalformedPointError
+from mg_chain_crypto import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
+from mg_chain_crypto import UnexpectedDER
+from mg_chain_crypto import MalformedPointError
 
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
@@ -273,7 +273,7 @@ class V2PrevoteJournal:
                 db.execute("COMMIT")
                 return json.loads(row[2])
             vote = dict(unsigned)
-            vote["signature"] = base64.b64encode(signing_key.sign_deterministic(
+            vote["signature"] = base64.b64encode(signing_key.sign(
                 _payload(vote), hashfunc=hashlib.sha256,
                 sigencode=util.sigencode_der,
             )).decode("ascii")
