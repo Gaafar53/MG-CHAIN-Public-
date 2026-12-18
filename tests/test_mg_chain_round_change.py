@@ -126,5 +126,16 @@ class RoundChangeTests(unittest.TestCase):
                     lock={"round": 2, "block_hash": "b" * 64,
                           "parent_hash": self.parent})
 
+
+    def test_round_change_journal_rejects_stale_destination(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = RoundChangeJournal(
+                str(Path(tmp) / "round-change.sqlite"))
+            journal.sign_once(self.keys[0], height=14, new_round=5)
+            with self.assertRaisesRegex(RoundChangeError, "Stale"):
+                journal.sign_once(self.keys[0], height=14, new_round=3)
+
 if __name__ == "__main__":
     unittest.main()
