@@ -60,7 +60,8 @@ async def start_tls_peer_server(
             if tls_object is None:
                 raise TLSPeerTransportError("TLS is required; plaintext is rejected")
             cert_der = tls_object.getpeercert(binary_form=True)
-            verify_peer_certificate(cert_der, trusted_client_fingerprints)
+            tls_peer_id = verify_peer_certificate(cert_der, trusted_client_fingerprints)
+            writer.mg_tls_peer_id = tls_peer_id
         except (PeerTLSConfigError, TLSPeerTransportError):
             writer.close()
             try:
@@ -109,7 +110,8 @@ async def open_tls_peer_connection(
         if tls_object is None:
             raise TLSPeerTransportError("TLS is required; plaintext is rejected")
         cert_der = tls_object.getpeercert(binary_form=True)
-        verify_peer_certificate(cert_der, trusted_server_fingerprints)
+        tls_peer_id = verify_peer_certificate(cert_der, trusted_server_fingerprints)
+        writer.mg_tls_peer_id = tls_peer_id
         return reader, writer
     except (asyncio.TimeoutError, OSError, PeerTLSConfigError) as error:
         if writer is not None:
