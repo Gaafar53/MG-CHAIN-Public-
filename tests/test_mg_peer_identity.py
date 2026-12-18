@@ -20,14 +20,7 @@ class PeerIdentityUtilityTests(unittest.TestCase):
             path = Path(directory) / "node.pem"
             first = load_or_create_identity(path)
             second = load_or_create_identity(path)
-            self.assertEqual(
-                first.private_bytes(serialization.Encoding.PEM,
-                    serialization.PrivateFormat.TraditionalOpenSSL,
-                    serialization.NoEncryption()),
-                second.private_bytes(serialization.Encoding.PEM,
-                    serialization.PrivateFormat.TraditionalOpenSSL,
-                    serialization.NoEncryption()),
-            )
+            self.assertEqual(first.to_pem(), second.to_pem())
             identity = describe_identity(second)
             public_der = base64.b64decode(identity["public_key_der_base64"])
             self.assertEqual(
