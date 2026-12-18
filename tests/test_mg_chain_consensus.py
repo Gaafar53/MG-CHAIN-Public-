@@ -21,6 +21,17 @@ class ValidatorSetTests(unittest.TestCase):
         self.assertEqual(validators.fault_tolerance, 1)
         self.assertEqual(validators.quorum, 3)
 
+    def test_seven_validators_support_two_faults_and_quorum_five(self):
+        keys = [SigningKey.generate(curve=NIST256p) for _ in range(7)]
+        public_keys = {
+            validator_id(key.get_verifying_key().to_der()):
+                key.get_verifying_key().to_der()
+            for key in keys
+        }
+        validators = ValidatorSet(public_keys)
+        self.assertEqual(validators.fault_tolerance, 2)
+        self.assertEqual(validators.quorum, 5)
+
     def test_validator_order_is_canonical_and_input_order_independent(self):
         first = ValidatorSet(self.public_keys)
         reversed_input = dict(reversed(list(self.public_keys.items())))
@@ -33,7 +44,7 @@ class ValidatorSetTests(unittest.TestCase):
                 subset = dict(list(self.public_keys.items())[:count])
                 with self.assertRaises(ConsensusConfigError):
                     ValidatorSet(subset)
-        for count in (5, 6, 7):
+        for count in (5, 6):
             with self.subTest(count=count):
                 keys = [SigningKey.generate(curve=NIST256p) for _ in range(count)]
                 subset = {
