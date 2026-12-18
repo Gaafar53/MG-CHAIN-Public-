@@ -118,9 +118,11 @@ class PhaseVoteJournalTests(unittest.TestCase):
                 k.get_verifying_key().to_der() for k in keys
         }
         validator_set = ValidatorSet(public)
+        from mg_chain_locking import LockStateStore
         gate = PrecommitGate(
             validator_set, PhaseVoteJournal(str(Path(self.temp.name) / "gate2.sqlite")),
-            height=9, round_number=0, block_hash=self.a, parent_hash=self.parent)
+            height=9, round_number=0, block_hash=self.a, parent_hash=self.parent,
+            lock_store=LockStateStore(str(Path(self.temp.name) / "gate2-locks.sqlite"), validator_set))
         for i, key in enumerate(keys[:3]):
             journal = PhaseVoteJournal(str(Path(self.temp.name) / ("p" + str(i) + ".sqlite")))
             gate.add_prevote(journal.sign_once(
@@ -129,6 +131,29 @@ class PhaseVoteJournalTests(unittest.TestCase):
         result = gate.make_precommit(keys[0])
         self.assertEqual(result["phase"], "PRECOMMIT")
         self.assertTrue(verify_phase_vote(result, keys[0].get_verifying_key().to_der())["valid"])
+
+
+    def test_precommit_refused_without_durable_lock_store(self):
+        import hashlib
+        from mg_chain_consensus import ValidatorSet
+        from mg_chain_consensus_votes import PrecommitGate
+        keys = [SigningKey.generate(curve=NIST256p) for _ in range(4)]
+        public = {
+            "mgp1-" + hashlib.sha256(k.get_verifying_key().to_der()).hexdigest():
+                k.get_verifying_key().to_der() for k in keys
+        }
+        validator_set = ValidatorSet(public)
+        gate = PrecommitGate(
+            validator_set,
+            PhaseVoteJournal(str(Path(self.temp.name) / "no-lock-gate.sqlite")),
+            height=11, round_number=0, block_hash=self.a, parent_hash=self.parent)
+        for i, key in enumerate(keys[:3]):
+            journal = PhaseVoteJournal(str(Path(self.temp.name) / f"no-lock-pv-{i}.sqlite"))
+            gate.add_prevote(journal.sign_once(
+                key, height=11, round_number=0, phase="PREVOTE",
+                block_hash=self.a, parent_hash=self.parent))
+        with self.assertRaisesRegex(PhaseVoteError, "durable validator lock store"):
+            gate.make_precommit(keys[0])
 
     def test_precommit_gate_rejects_wrong_round_target(self):
         import hashlib
@@ -171,7 +196,10 @@ class PhaseVoteJournalTests(unittest.TestCase):
                 validator_set,
                 PhaseVoteJournal(str(Path(self.temp.name) / f"cert-pc-{height}-{i}.sqlite")),
                 height=height, round_number=0, block_hash=self.a,
-                parent_hash=self.parent)
+                parent_hash=self.parent,
+                lock_store=__import__("mg_chain_locking").LockStateStore(
+                    str(Path(self.temp.name) / f"cert-lock-{height}-{i}.sqlite"),
+                    validator_set))
             for vote in prevotes:
                 gate.add_prevote(vote)
             precommits.append(gate.make_precommit(key))
