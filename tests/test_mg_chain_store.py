@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ecdsa import NIST256p, SigningKey
+from mg_chain_crypto import NIST256p, SigningKey
 
 from mg_chain_block import _block_hash_fields
 from mg_chain_certificate import sign_vote, validator_id
