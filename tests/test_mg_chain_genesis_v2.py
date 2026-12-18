@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from ecdsa import NIST256p, SigningKey
+from mg_chain_crypto import NIST256p, SigningKey
 
 from mg_chain_certificate import validator_id
 from mg_chain_genesis_v2 import (
