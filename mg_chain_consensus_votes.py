@@ -316,3 +316,40 @@ class PrecommitGate:
     def prevote_count(self):
         return len(self._prevotes)
 
+
+
+def verify_precommit_certificate(votes, validator_set, *, height,
+                                  round_number, block_hash, parent_hash):
+    """Verify a same-target PRECOMMIT quorum; does not finalize a block."""
+    from mg_chain_consensus import ValidatorSet
+    if not isinstance(validator_set, ValidatorSet):
+        raise PhaseVoteError("A validated fixed validator set is required")
+    _validate_target(height=height, round_number=round_number,
+                     phase="PRECOMMIT", block_hash=block_hash,
+                     parent_hash=parent_hash)
+    if not isinstance(votes, list):
+        raise PhaseVoteError("PRECOMMIT certificate must be a list")
+    seen = set()
+    for vote in votes:
+        if not isinstance(vote, dict) or vote.get("phase") != "PRECOMMIT":
+            raise PhaseVoteError("Certificate contains a non-PRECOMMIT vote")
+        identity = vote.get("validator_id")
+        try:
+            public_key = validator_set.public_key(identity)
+            verify_phase_vote(vote, public_key)
+        except Exception as error:
+            raise PhaseVoteError("Invalid PRECOMMIT certificate signature") from error
+        if (vote["height"] != height or vote["round"] != round_number
+                or vote["block_hash"] != block_hash
+                or vote["parent_hash"] != parent_hash):
+            raise PhaseVoteError("PRECOMMIT certificate target mismatch")
+        if identity in seen:
+            raise PhaseVoteError("Duplicate validator in PRECOMMIT certificate")
+        seen.add(identity)
+    if len(seen) < validator_set.quorum:
+        raise PhaseVoteError("PRECOMMIT quorum not reached")
+    return {"valid": True, "precommit_count": len(seen),
+            "quorum_required": validator_set.quorum, "height": height,
+            "round": round_number, "block_hash": block_hash,
+            "parent_hash": parent_hash, "finalized": False,
+            "status": "VERIFIED_PRECOMMIT_CERTIFICATE_ONLY"}
