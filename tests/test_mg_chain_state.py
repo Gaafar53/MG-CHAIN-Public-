@@ -101,7 +101,7 @@ class MGChainStateTests(unittest.TestCase):
     def test_invalid_later_transaction_rejects_entire_block(self):
         original = copy.deepcopy(self.state)
         p1 = self.transfer(amount=100, nonce=1)
-        p2 = self.transfer(amount=100, nonce=1)
+        p2 = self.transfer(amount=2000, nonce=2)
         with self.assertRaisesRegex(StateTransitionError, "Transaction 1"):
             execute_block(
                 self.make_block([p1, p2]), self.state,
