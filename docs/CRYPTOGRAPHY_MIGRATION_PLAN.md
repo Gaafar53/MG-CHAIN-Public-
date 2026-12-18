@@ -79,3 +79,28 @@ Migration acceptance criteria:
 - Cross-version signature verification tests cover existing stored evidence.
 - Dependency audit passes without suppressing or ignoring this advisory.
 - Independent cryptographic review approves the migration.
+
+
+## Implementation progress — native backend migration started
+
+The first implementation slice is now in the repository:
+
+- Added `mg_chain_crypto.py`, using the `cryptography` package's OpenSSL-backed
+  P-256 key operations and ASN.1 DER encodings.
+- Migrated node identity key generation, PEM loading/storage, and public-key
+  serialization to the native backend while retaining the existing
+  SubjectPublicKeyInfo DER form used for `mgp1-` identity derivation.
+- Migrated the certificate, peer handshake, phase-vote, v2-vote, and round-change
+  signing/verification modules to the new compatibility surface.
+- Migrated test key fixtures away from direct `ecdsa` imports.
+- Removed `ecdsa` from runtime requirements.
+- CI then reported new advisories in the initially selected `cryptography 46.0.7`.
+  The requirement has been raised to `cryptography>=50.0.0,<52.0.0`, which
+  contains the reported fixes. The updated dependency audit is pending.
+
+This is a staged migration, not a claim of final cryptographic approval.
+Remaining acceptance work includes successful full CI, explicit compatibility
+fixtures for legacy PEM and public DER, review of all signature call sites,
+and independent cryptographic review. OpenSSL-backed ECDSA signatures are
+DER-encoded but randomized; consumers must verify signatures, not compare
+signature byte strings for equality.
