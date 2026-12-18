@@ -9,6 +9,7 @@ on:
       - "mg_chain_state.py"
       - "mg_chain_numeric.py"
       - "mg_chain_state_v2.py"
+      - "mg_chain_consensus_votes_v2.py"
       - "mg_chain_genesis_v2.py"
       - "mg_chain_pipeline.py"
       - "mg_chain_store.py"
