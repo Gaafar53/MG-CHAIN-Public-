@@ -23,6 +23,8 @@ class TLSPeerTransportError(RuntimeError):
 
 
 def _loopback(host):
+    if not isinstance(host, str) or not host:
+        raise TLSPeerTransportError("A literal loopback IP address is required")
     try:
         address = ipaddress.ip_address(host)
     except ValueError as error:
