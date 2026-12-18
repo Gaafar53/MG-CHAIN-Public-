@@ -82,3 +82,33 @@ A standalone `mg_chain_numeric.py` module and unit tests now define a protocol-v
 - The state and block prototypes use a safe-integer ceiling incompatible with ordinary 18-decimal base-unit amounts; see [Issue #3](https://github.com/Gaafar53/MG-CHAIN-Public-/issues/3).
 - No independently operated public validator set.
 - Therefore MG-CHAIN is not currently a public network or mainnet.
+
+## Verified engineering progress — 2026-12-19
+
+The following work is now present on `main` and has passed the repository CI
+workflow:
+
+- TLS 1.3 client/server contexts with mutual certificate authentication and
+  SHA-256 certificate-fingerprint allowlists.
+- A loopback-only TLS peer adapter; the existing runtime still rejects
+  non-loopback addresses.
+- Binding the pinned TLS certificate identity to the peer identity proven by
+  the signed MG peer handshake.
+- Authenticated TLS PING/PONG and bounded block-batch retrieval.
+- Local verification of received batch continuity, validator signature quorum,
+  and deterministic candidate-state execution.
+- Verified batches remain staged only; the helper does not persist, commit,
+  finalize, or change the canonical chain tip.
+
+CI evidence:
+- TLS identity-binding integration: https://github.com/Gaafar53/MG-CHAIN-Public-/actions/runs/50410092787
+- TLS block-batch transport and integration: https://github.com/Gaafar53/MG-CHAIN-Public-/actions/runs/50410208684
+- Block-batch validation and integration: https://github.com/Gaafar53/MG-CHAIN-Public-/actions/runs/50410306358
+
+This progress closes a local experimental transport-and-validation milestone
+only. It does **not** close Public Testnet Gate 1: certificate issuance and
+rotation, revocation, public ingress protections, peer discovery, independent
+host testing, fuzzing, and external security review remain outstanding.
+Consensus commit/finality and the numeric-encoding migration also remain
+separate blockers. Do not expose this runtime or describe MG-CHAIN as a public
+testnet or mainnet.
