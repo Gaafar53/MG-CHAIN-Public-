@@ -1,0 +1,17 @@
+# Local private keys and node identity material
+*.pem
+*.key
+*.keystore
+.mg_chain_node_identity.pem
+
+# Local runtime data
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.backup
+.env
+.env.*
+__pycache__/
+*.py[cod]
+.pytest_cache/
