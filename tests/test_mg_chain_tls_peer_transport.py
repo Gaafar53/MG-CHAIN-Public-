@@ -165,9 +165,44 @@ class TLSPeerAdapterTests(unittest.TestCase):
                 self.assertTrue(result["authenticated"])
                 self.assertEqual(result["server_peer_id"], server_id)
                 self.assertEqual(result["ping"], "PONG")
+
+                wrong_server_pins = {
+                    hashlib.sha256(server_der).hexdigest(): "mgp1-" + ("c" * 64)
+                }
+                with self.assertRaises(TLSPeerTransportError):
+                    await ping_tls_peer(
+                        "127.0.0.1", port,
+                        signing_key=client_signing_key,
+                        trusted_servers={server_id: server_key.get_verifying_key().to_der()},
+                        ssl_context=client_context,
+                        server_hostname="localhost",
+                        trusted_server_fingerprints=wrong_server_pins,
+                    )
             finally:
                 server.close()
                 await server.wait_closed()
+
+            wrong_client_pins = {
+                hashlib.sha256(client_der).hexdigest(): "mgp1-" + ("d" * 64)
+            }
+            rejecting_server = await start_tls_peer_server(
+                runtime, ssl_context=server_context,
+                trusted_client_fingerprints=wrong_client_pins,
+            )
+            try:
+                rejecting_port = rejecting_server.sockets[0].getsockname()[1]
+                with self.assertRaises(TLSPeerTransportError):
+                    await ping_tls_peer(
+                        "127.0.0.1", rejecting_port,
+                        signing_key=client_signing_key,
+                        trusted_servers={server_id: server_key.get_verifying_key().to_der()},
+                        ssl_context=client_context,
+                        server_hostname="localhost",
+                        trusted_server_fingerprints=server_pins,
+                    )
+            finally:
+                rejecting_server.close()
+                await rejecting_server.wait_closed()
 
         asyncio.run(exercise())
 
