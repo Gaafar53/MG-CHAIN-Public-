@@ -12,6 +12,11 @@ from mg_chain_tls_transport import (
     verify_peer_certificate,
 )
 
+from mg_chain_peer_protocol import (
+    PeerProtocolError, create_hello, verify_challenge, create_auth,
+    verify_ack, read_frame, write_frame,
+)
+
 
 class TLSPeerTransportError(RuntimeError):
     """TLS peer transport configuration or authentication failure."""
@@ -121,3 +126,54 @@ async def open_tls_peer_connection(
             except OSError:
                 pass
         raise TLSPeerTransportError("TLS peer connection or certificate pin failed") from error
+
+
+async def ping_tls_peer(
+    host, port, *, signing_key, trusted_servers, ssl_context,
+    server_hostname, trusted_server_fingerprints, timeout=5,
+):
+    """Perform TLS pinning and the signed MG peer handshake before PING."""
+    reader = writer = None
+    try:
+        reader, writer = await open_tls_peer_connection(
+            host, port, ssl_context=ssl_context,
+            server_hostname=server_hostname,
+            trusted_server_fingerprints=trusted_server_fingerprints,
+            timeout=timeout,
+        )
+        hello = create_hello(signing_key)
+        await asyncio.wait_for(write_frame(writer, hello), timeout=float(timeout))
+        challenge = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        verify_challenge(hello, challenge, trusted_servers)
+        tls_peer_id = getattr(writer, "mg_tls_peer_id", None)
+        if tls_peer_id != challenge.get("server_peer_id"):
+            raise TLSPeerTransportError(
+                "TLS certificate identity does not match signed server identity"
+            )
+        auth = create_auth(signing_key, hello, challenge)
+        await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
+        ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        verify_ack(hello, challenge, ack, trusted_servers)
+        await asyncio.wait_for(
+            write_frame(writer, {"type": "PING"}), timeout=float(timeout)
+        )
+        pong = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+        if pong != {"type": "PONG"}:
+            raise TLSPeerTransportError("Unexpected response to TLS peer PING")
+        return {
+            "authenticated": True,
+            "server_peer_id": challenge["server_peer_id"],
+            "ping": "PONG",
+            "transport": "TLS1.3_LOOPBACK_ONLY",
+        }
+    except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
+        raise TLSPeerTransportError(
+            "TLS peer application authentication failed"
+        ) from error
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
