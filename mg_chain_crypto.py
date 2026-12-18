@@ -158,6 +158,23 @@ class SigningKey:
         return cls(load_private_key(pem))
 
     @classmethod
+    def from_der(cls, der):
+        if not isinstance(der, bytes) or not der:
+            raise CryptoBackendError("Private key DER must be non-empty bytes")
+        try:
+            key = serialization.load_der_private_key(der, password=None)
+        except (TypeError, ValueError) as error:
+            raise CryptoBackendError("Invalid private key DER") from error
+        return cls(key)
+
+    def to_der(self):
+        return self._key.private_bytes(
+            serialization.Encoding.DER,
+            serialization.PrivateFormat.TraditionalOpenSSL,
+            serialization.NoEncryption(),
+        )
+
+    @classmethod
     def from_string(cls, secret, *, curve=NIST256p):
         if curve is not NIST256p or not isinstance(secret, bytes) or len(secret) != 32:
             raise CryptoBackendError("A 32-byte P-256 private scalar is required")
