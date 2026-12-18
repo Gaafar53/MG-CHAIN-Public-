@@ -12,7 +12,10 @@ import os
 import stat
 from pathlib import Path
 
-from ecdsa import NIST256p, SigningKey
+from mg_chain_crypto import (
+    CryptoBackendError, generate_private_key, is_p256_private_key,
+    load_private_key, private_key_to_pem, public_key_der,
+)
 
 DEFAULT_KEY_FILE = Path(__file__).resolve().parent / ".mg_chain_node_identity.pem"
 
@@ -32,12 +35,12 @@ def load_or_create_identity(path):
             os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
         except OSError as error:
             raise OSError("Unable to restrict node identity file permissions") from error
-        key = SigningKey.from_pem(path.read_bytes())
-        if key.curve != NIST256p:
-            raise ValueError("Node identity key must use P-256")
-        return key
+        try:
+            return load_private_key(path.read_bytes())
+        except CryptoBackendError as error:
+            raise ValueError("Node identity key must use P-256") from error
 
-    key = SigningKey.generate(curve=NIST256p)
+    key = generate_private_key()
     fd = os.open(
         str(path),
         os.O_WRONLY | os.O_CREAT | os.O_EXCL,
@@ -45,7 +48,7 @@ def load_or_create_identity(path):
     )
     try:
         with os.fdopen(fd, "wb") as output:
-            output.write(key.to_pem())
+            output.write(private_key_to_pem(key))
     except Exception:
         try:
             path.unlink()
@@ -64,7 +67,9 @@ def load_or_create_identity(path):
 
 
 def describe_identity(key):
-    public_der = key.get_verifying_key().to_der()
+    if not is_p256_private_key(key):
+        raise ValueError("Node identity key must use P-256")
+    public_der = public_key_der(key)
     return {
         "network": "MG-CHAIN",
         "chain_id": 7737005,
