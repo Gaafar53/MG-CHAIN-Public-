@@ -6,6 +6,9 @@ PING/PONG and a read-only STATUS response. It is not a public P2P service.
 """
 import asyncio
 import ipaddress
+import inspect
+import json
+from mg_chain_peer_protocol import MAX_FRAME_BYTES
 
 from mg_chain_peer_protocol import (
     PeerProtocolError, ReplayGuard, create_hello, verify_hello,
@@ -32,6 +35,7 @@ class PeerNodeRuntime:
     def __init__(
         self, *, signing_key, trusted_peers, replay_guard,
         max_connections=8, handshake_timeout=5, idle_timeout=15,
+        sync_provider=None,
     ):
         if type(max_connections) is not int or not 1 <= max_connections <= 32:
             raise PeerRuntimeError("max_connections must be between 1 and 32")
@@ -45,6 +49,9 @@ class PeerNodeRuntime:
         self.max_connections = max_connections
         self.handshake_timeout = float(handshake_timeout)
         self.idle_timeout = float(idle_timeout)
+        self.sync_provider = sync_provider
+        if sync_provider is not None and not callable(sync_provider):
+            raise PeerRuntimeError("sync_provider must be callable")
         self._server = None
         self._active = 0
         self._closed = False
@@ -133,6 +140,30 @@ class PeerNodeRuntime:
                     "active_connections": self._active,
                     "runtime": "LOOPBACK_EXPERIMENTAL",
                 }
+            elif (isinstance(message, dict) and set(message) == {"type", "from_height", "max_blocks"}
+                  and message.get("type") == "SYNC_REQUEST"):
+                if self.sync_provider is None:
+                    raise PeerProtocolError("Block synchronization is not configured")
+                start = message["from_height"]
+                limit = message["max_blocks"]
+                if type(start) is not int or start < 1:
+                    raise PeerProtocolError("Invalid synchronization start height")
+                if type(limit) is not int or not 1 <= limit <= 32:
+                    raise PeerProtocolError("Invalid synchronization batch limit")
+                batch = self.sync_provider(start, limit)
+                if inspect.isawaitable(batch):
+                    batch = await asyncio.wait_for(batch, timeout=self.idle_timeout)
+                if not isinstance(batch, list) or len(batch) > limit:
+                    raise PeerProtocolError("Sync provider returned an invalid batch")
+                try:
+                    encoded = json.dumps(batch, sort_keys=True, separators=(",", ":"),
+                                         ensure_ascii=True, allow_nan=False).encode("ascii")
+                except (TypeError, ValueError, RecursionError) as error:
+                    raise PeerProtocolError("Sync provider returned invalid JSON") from error
+                if len(encoded) > MAX_FRAME_BYTES - 256:
+                    raise PeerProtocolError("Sync batch exceeds peer frame limit")
+                response = {"type": "SYNC_BATCH", "network": "MG-CHAIN",
+                            "chain_id": 7737005, "from_height": start, "entries": batch}
             else:
                 raise PeerProtocolError("Unsupported peer runtime message")
             await asyncio.wait_for(
