@@ -12,11 +12,11 @@ import sqlite3
 import time
 from pathlib import Path
 
-from ecdsa import (
+from mg_chain_crypto import (
     BadSignatureError, NIST256p, SigningKey, VerifyingKey, util,
 )
-from ecdsa.der import UnexpectedDER
-from ecdsa.errors import MalformedPointError
+from mg_chain_crypto import UnexpectedDER
+from mg_chain_crypto import MalformedPointError
 
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
@@ -160,7 +160,7 @@ def create_challenge(hello, server_signing_key, *, server_nonce=None):
         "client_nonce": hello["client_nonce"],
         "server_nonce": nonce,
     }
-    signature = server_signing_key.sign_deterministic(
+    signature = server_signing_key.sign(
         DOMAIN + b"CHALLENGE\x00" + _canonical(challenge),
         hashfunc=hashlib.sha256, sigencode=util.sigencode_der,
     )
