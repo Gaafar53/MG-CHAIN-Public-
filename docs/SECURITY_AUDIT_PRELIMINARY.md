@@ -39,45 +39,27 @@ The review inspected the repository security policy and the current implementati
 
 ## Findings and required work
 
-### P0 — Dependency audit confirms unresolved ECDSA timing advisory
+### P0 — ECDSA timing advisory: dependency migrated; independent review remains
 
-The repository's own GitHub Actions dependency audit (run 50410903332)
-reports `PYSEC-2026-1325` for `ecdsa==0.19.2`. This is the Minerva
-timing-side-channel advisory (GHSA-wj6h-64fc-37mp / CVE-2024-23342).
-The upstream advisory states that key generation, ECDSA signing, and ECDH
-operations are affected; verification is not affected; no upstream fix is
-planned. Version 0.19.2 fixes a separate DER parsing bug and does not remediate
-the timing advisory. The current code uses P-256 signing and key generation,
-so the dependency must not be treated as suitable for production private keys.
+The earlier implementation used the pure-Python `ecdsa` package and CI
+identified PYSEC-2026-1325 / GHSA-wj6h-64fc-37mp / CVE-2024-23342. That package
+has now been removed from runtime requirements and all identified production
+signing/key-generation call sites have been migrated to the OpenSSL-backed
+`cryptography` P-256 backend through `mg_chain_crypto.py`.
 
-**Required:** migrate all secret-key operations to a reviewed native
-cryptographic backend, preserve or explicitly version public-key identity
-encoding, verify compatibility using golden fixtures, and require a clean
-dependency audit without suppressing this finding.
+Verification evidence:
+- Dependency audit and Bandit passed in GitHub Actions run 50411847685.
+- The Python suite passed (187 tests) and Node v2 golden vectors passed in run
+  50411847663.
+- The runtime requirement is now `cryptography>=50.0.0,<52.0.0`; the audit
+  previously found advisories in 46.0.7, so the minimum version was raised
+  rather than suppressing findings.
 
-### P0 — ECDSA implementation has an unresolved timing side-channel advisory
-
-The dependency audit identified `PYSEC-2026-1325` / `CVE-2024-23342`
-for the pure-Python `ecdsa` package used by peer identity, handshake, and
-validator-signing code. The advisory describes a Minerva-style timing side
-channel affecting P-256 key generation and signing operations; signature
-verification is not affected. The upstream project states that side-channel
-attacks are outside its scope and that no fix is planned. Version 0.19.2 does
-not resolve this advisory; its separate DER parsing fix addresses a different
-issue.
-
-**Impact:** the current implementation must not be used for production private
-keys or public validator signing. A passing signature-verification test does
-not mitigate a timing leak in signing/key-generation operations.
-
-**Required:** migrate production cryptographic operations to a maintained,
-constant-time cryptographic backend with a supported P-256 implementation;
-define and test canonical public-key and signature encodings; migrate every
-signing, verification, key import/export, peer identity, certificate, and
-consensus path; update all test fixtures; then rerun the complete suite and
-dependency audit. Until this migration and independent review are complete,
-keep public validator operation disabled and do not use valuable private keys
-with the current prototype.
+**Residual risk:** these CI results do not constitute an independent
+cryptographic review or prove constant-time behavior across every platform and
+OpenSSL build. Legacy PEM/public-DER compatibility and stored-signature
+cross-version verification still require explicit fixtures and review.
+Do not describe the cryptographic migration as externally audited or certified.
 
 ### P0 — No production consensus commit/finality protocol
 
