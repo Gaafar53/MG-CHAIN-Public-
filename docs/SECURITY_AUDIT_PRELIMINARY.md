@@ -39,6 +39,22 @@ The review inspected the repository security policy and the current implementati
 
 ## Findings and required work
 
+### P0 — Dependency audit confirms unresolved ECDSA timing advisory
+
+The repository's own GitHub Actions dependency audit (run 50410903332)
+reports `PYSEC-2026-1325` for `ecdsa==0.19.2`. This is the Minerva
+timing-side-channel advisory (GHSA-wj6h-64fc-37mp / CVE-2024-23342).
+The upstream advisory states that key generation, ECDSA signing, and ECDH
+operations are affected; verification is not affected; no upstream fix is
+planned. Version 0.19.2 fixes a separate DER parsing bug and does not remediate
+the timing advisory. The current code uses P-256 signing and key generation,
+so the dependency must not be treated as suitable for production private keys.
+
+**Required:** migrate all secret-key operations to a reviewed native
+cryptographic backend, preserve or explicitly version public-key identity
+encoding, verify compatibility using golden fixtures, and require a clean
+dependency audit without suppressing this finding.
+
 ### P0 — ECDSA implementation has an unresolved timing side-channel advisory
 
 The dependency audit identified `PYSEC-2026-1325` / `CVE-2024-23342`
