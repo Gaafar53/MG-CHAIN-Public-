@@ -1,6 +1,6 @@
 import unittest
 
-from ecdsa import NIST256p, SigningKey
+from mg_chain_crypto import NIST256p, SigningKey
 
 from mg_chain_certificate import validator_id
 from mg_chain_consensus import ConsensusConfigError, ValidatorSet
