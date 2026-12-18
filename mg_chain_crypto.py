@@ -16,6 +16,8 @@ class CryptoBackendError(ValueError):
 
 
 def _require_p256_private_key(key):
+    if "SigningKey" in globals() and isinstance(key, SigningKey):
+        key = key._key
     if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(
         key.curve, _CURVE
     ):
@@ -41,7 +43,7 @@ def load_private_key(pem_bytes):
 
 def private_key_to_pem(key):
     """Serialize P-256 private key in SEC1 PEM, compatible with legacy storage."""
-    _require_p256_private_key(key)
+    key = _require_p256_private_key(key)
     return key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.TraditionalOpenSSL,
@@ -51,7 +53,7 @@ def private_key_to_pem(key):
 
 def public_key_der(key):
     """Return canonical SubjectPublicKeyInfo DER used by existing mgp1 IDs."""
-    _require_p256_private_key(key)
+    key = _require_p256_private_key(key)
     return key.public_key().public_bytes(
         encoding=serialization.Encoding.DER,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
@@ -59,6 +61,8 @@ def public_key_der(key):
 
 
 def is_p256_private_key(key):
+    if "SigningKey" in globals() and isinstance(key, SigningKey):
+        key = key._key
     return (
         isinstance(key, ec.EllipticCurvePrivateKey)
         and isinstance(key.curve, _CURVE)
