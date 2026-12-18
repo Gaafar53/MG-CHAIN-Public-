@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import multiprocessing
 import tempfile
 import unittest
@@ -177,7 +178,7 @@ class V2PrevoteJournalTests(unittest.TestCase):
             }
             vote = dict(unsigned)
             vote["signature"] = base64.b64encode(key.sign_deterministic(
-                _payload(unsigned), hashfunc=__import__("hashlib").sha256,
+                _payload(unsigned), hashfunc=hashlib.sha256,
                 sigencode=util.sigencode_der,
             )).decode("ascii")
             conflicting.append(vote)
