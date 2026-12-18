@@ -1,12 +1,13 @@
+import base64
 import multiprocessing
 import tempfile
 import unittest
 from pathlib import Path
 
-from ecdsa import NIST256p, SigningKey
+from ecdsa import NIST256p, SigningKey, util
 
 from mg_chain_consensus_votes_v2 import (
-    V2PrevoteJournal, V2VoteError, validator_id_v2, verify_v2_vote,
+    V2PrevoteJournal, V2VoteError, _payload, validator_id_v2, verify_v2_vote,
 )
 
 
@@ -163,9 +164,23 @@ class V2PrevoteJournalTests(unittest.TestCase):
             first, height=23, round_number=0,
             block_hash=self.block, parent_hash=self.parent,
         )
-        conflicting = self._make_quorum(
-            height=23, round_number=1, block_hash="c" * 64,
-        )
+        # Model externally received, validly signed votes from a conflicting
+        # quorum. Local journal signers correctly refuse to create these.
+        conflicting = []
+        for key in self.keys[:3]:
+            unsigned = {
+                "network": "MG-CHAIN", "chain_id": 7737005,
+                "protocol_version": 2, "height": 23, "round": 1,
+                "phase": "PREVOTE", "block_hash": "c" * 64,
+                "parent_hash": self.parent,
+                "validator_id": validator_id_v2(key.get_verifying_key().to_der()),
+            }
+            vote = dict(unsigned)
+            vote["signature"] = base64.b64encode(key.sign_deterministic(
+                _payload(unsigned), hashfunc=__import__("hashlib").sha256,
+                sigencode=util.sigencode_der,
+            )).decode("ascii")
+            conflicting.append(vote)
         with self.assertRaisesRegex(V2VoteError, "cannot replace"):
             self.journal.apply_prevote_quorum_lock(
                 conflicting, height=23, round_number=1,
