@@ -11,6 +11,7 @@ from mg_chain_tls_peer_transport import (
     open_tls_peer_connection,
     ping_tls_peer,
     request_tls_block_batch,
+    fetch_and_validate_tls_block_batch,
     start_tls_peer_server,
 )
 from mg_chain_tls_transport import create_client_context, create_server_context
@@ -143,14 +144,18 @@ class TLSPeerAdapterTests(unittest.TestCase):
             server_ca_file=str(self.cert),
         )
 
+        sync_entries = [
+            {"block": {"height": 7}, "votes": [], "round": 0}
+        ]
+
         async def exercise():
             runtime = PeerNodeRuntime(
                 signing_key=server_key,
                 trusted_peers={client_id: client_signing_key.get_verifying_key().to_der()},
                 replay_guard=ReplayGuard(str(Path(self.tmp.name) / "replay.sqlite")),
-                sync_provider=lambda start, limit: [
-                    {"block": {"height": start}, "votes": [], "round": 0}
-                ][:limit],
+                sync_provider=lambda start, limit: sync_entries[
+                    max(0, start - 7):max(0, start - 7) + limit
+                ],
             )
             server = await start_tls_peer_server(
                 runtime, ssl_context=server_context,
@@ -186,6 +191,63 @@ class TLSPeerAdapterTests(unittest.TestCase):
                 self.assertFalse(sync_result["validated"])
                 self.assertFalse(sync_result["committed"])
                 self.assertFalse(sync_result["finalized"])
+
+                from mg_chain_block import _block_hash_fields
+                from mg_chain_certificate import sign_vote, validator_id
+                validator_keys = [
+                    SigningKey.generate(curve=NIST256p) for _ in range(4)
+                ]
+                validator_public_keys = {
+                    validator_id(key.get_verifying_key().to_der()):
+                        key.get_verifying_key().to_der()
+                    for key in validator_keys
+                }
+                proposer_id = next(iter(validator_public_keys))
+                parent_hash = "a" * 64
+                block = {
+                    "network": "MG-CHAIN",
+                    "chain_id": 7737005,
+                    "height": 7,
+                    "parent_hash": parent_hash,
+                    "proposer_id": proposer_id,
+                    "transactions": [],
+                }
+                block["block_hash"] = _block_hash_fields(block)
+                votes = [
+                    sign_vote(
+                        key, height=7, round_number=0,
+                        block_hash=block["block_hash"],
+                        parent_hash=parent_hash,
+                    )
+                    for key in validator_keys[:3]
+                ]
+                sync_entries[:] = [
+                    {"block": block, "votes": votes, "round": 0}
+                ]
+                validated = await fetch_and_validate_tls_block_batch(
+                    "127.0.0.1", port,
+                    signing_key=client_signing_key,
+                    trusted_servers={server_id: server_key.get_verifying_key().to_der()},
+                    ssl_context=client_context,
+                    server_hostname="localhost",
+                    trusted_server_fingerprints=server_pins,
+                    validator_public_keys=validator_public_keys,
+                    parent_state={
+                        "accounts": {
+                            "mg1-alice": {"balance": 1000, "nonce": 0},
+                            "mg1-bob": {"balance": 250, "nonce": 0},
+                        },
+                        "total_supply": 1250,
+                    },
+                    start_height=7,
+                    start_parent_hash=parent_hash,
+                    max_blocks=1,
+                )
+                self.assertTrue(validated["validated"])
+                self.assertEqual(validated["validation"]["blocks_verified"], 1)
+                self.assertFalse(validated["persisted"])
+                self.assertFalse(validated["committed"])
+                self.assertFalse(validated["finalized"])
 
                 wrong_server_pins = {
                     hashlib.sha256(server_der).hexdigest(): "mgp1-" + ("c" * 64)
