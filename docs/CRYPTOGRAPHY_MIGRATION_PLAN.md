@@ -95,12 +95,14 @@ The first implementation slice is now in the repository:
 - Migrated test key fixtures away from direct `ecdsa` imports.
 - Removed `ecdsa` from runtime requirements.
 - CI then reported new advisories in the initially selected `cryptography 46.0.7`.
-  The requirement has been raised to `cryptography>=50.0.0,<52.0.0`, which
-  contains the reported fixes. The updated dependency audit is pending.
+  The requirement has been raised to `cryptography>=50.0.0,<52.0.0`.
+  GitHub Actions dependency audit and Bandit both passed in run 50411847685.
+- The full Python suite passed: 187 tests, run 50411847663. Node v2 golden
+  vectors also passed in that run.
 
 This is a staged migration, not a claim of final cryptographic approval.
-Remaining acceptance work includes successful full CI, explicit compatibility
-fixtures for legacy PEM and public DER, review of all signature call sites,
-and independent cryptographic review. OpenSSL-backed ECDSA signatures are
+Remaining acceptance work includes explicit compatibility fixtures for legacy
+PEM and public DER, review of every signature call site, cross-version
+verification of stored signatures, and independent cryptographic review. OpenSSL-backed ECDSA signatures are
 DER-encoded but randomized; consumers must verify signatures, not compare
 signature byte strings for equality.
