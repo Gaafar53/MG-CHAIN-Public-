@@ -11,6 +11,9 @@ It checks:
 - Signatures made with configured P-256 validator keys.
 - Unique votes from configured validator IDs.
 - A minimum quorum of `floor(2N/3) + 1` for a configured set of N keys.
+- Canonical P-256 DER public keys and peer IDs derived from those exact bytes.
+- Lowercase 64-character hexadecimal block and parent hashes.
+- Bounded validator, vote, public-key, and signature input sizes.
 
 ## What a successful result means
 
@@ -31,6 +34,7 @@ The verifier deliberately returns `finalized: false` and `canonical_chain_change
 - The caller supplies the validator public-key set; there is no validator discovery or authenticated validator-set update protocol.
 - No persistent anti-equivocation / vote-lock storage is implemented here.
 - No timeout, round-change, view-change, gossip, block validation, or commit pipeline is implemented.
+- Input caps are defensive limits for this component, not a substitute for transport-level rate limiting or a full denial-of-service review.
 - No independent cryptographic or protocol security audit has been completed.
 - The included tests use generated keys in a temporary test process; they are not a live multi-operator network test.
 
