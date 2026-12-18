@@ -39,9 +39,9 @@ audited or certified.
 
 Latest recorded checks for the crypto compatibility changes:
 
-- Python workflow run `50412613192`: 194 Python tests passed; Node V2 golden
+- Python workflow run `50413135236`: 195 Python tests passed; Node V2 golden
   vector job passed.
-- Security workflow run `50412613414`: dependency audit passed and Bandit
+- Security workflow run `50413135455`: dependency audit passed and Bandit
   static scan passed.
 - Focused crypto tests now include fixed SEC1 PEM / SPKI DER fixtures,
   unchanged public-key hash derivation, a fixed ASN.1 DER signature
