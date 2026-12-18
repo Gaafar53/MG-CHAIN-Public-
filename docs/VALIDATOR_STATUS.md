@@ -6,12 +6,15 @@
 
 - Validator identities are represented by public-key-derived peer identifiers.
 - Experimental vote signing and signature verification are implemented.
+- A bounded peer-message framing utility and signed nonce-based peer handshake are implemented as protocol primitives.
+- Peer authentication is checked against an out-of-band pinned public-key allowlist; a durable SQLite guard rejects replayed client nonces.
 - Validator public-key sets can be pinned locally by the Android state journal.
 - A certificate can be checked against a configured validator set.
 
 ## What it does not yet demonstrate
 
-- Public validator discovery or governance.
+- Public validator discovery or governance; trust still depends on manually provisioned peer public keys.
+- Encrypted transport, public listener, peer discovery, connection deadlines, rate limiting, and production connection lifecycle.
 - A complete proposal gossip and quorum-collection protocol.
 - Timeout, round-change, or view-change behavior.
 - A production-safe canonical block commit and finality pipeline.
