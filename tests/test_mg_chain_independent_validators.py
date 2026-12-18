@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ecdsa import NIST256p, SigningKey
+from mg_chain_crypto import NIST256p, SigningKey
 
 from mg_chain_consensus import ValidatorSet
 from mg_chain_consensus_votes import verify_precommit_certificate
@@ -20,7 +20,7 @@ def _validator_process(connection, private_key_der, public_keys, base_path,
                        height, block_hash, parent_hash):
     """Run one validator's independent durable state in a child process."""
     try:
-        from ecdsa import SigningKey
+        from mg_chain_crypto import SigningKey
         from mg_chain_consensus import ValidatorSet
         from mg_chain_consensus_votes import PhaseVoteJournal, PrecommitGate
         from mg_chain_locking import LockStateStore
