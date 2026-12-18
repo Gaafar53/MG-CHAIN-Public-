@@ -76,7 +76,8 @@ class RoundChangeTests(unittest.TestCase):
             verify_round_change_certificate(
                 [bad, messages[1], messages[2]],
                 self.validators, height=7, new_round=1)
-        unknown = sign_round_change(self.keys[3], height=7, new_round=1)
+        outsider = SigningKey.generate(curve=NIST256p)
+        unknown = sign_round_change(outsider, height=7, new_round=1)
         with self.assertRaisesRegex(RoundChangeError, "Invalid or unknown"):
             verify_round_change_certificate(
                 [messages[0], messages[1], unknown],
