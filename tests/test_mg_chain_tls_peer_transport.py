@@ -9,9 +9,13 @@ from pathlib import Path
 from mg_chain_tls_peer_transport import (
     TLSPeerTransportError,
     open_tls_peer_connection,
+    ping_tls_peer,
     start_tls_peer_server,
 )
 from mg_chain_tls_transport import create_client_context, create_server_context
+from mg_chain_peer_protocol import ReplayGuard
+from mg_chain_peer_runtime import PeerNodeRuntime
+from ecdsa import NIST256p, SigningKey
 
 
 class _EchoRuntime:
@@ -87,6 +91,86 @@ class TLSPeerAdapterTests(unittest.TestCase):
                 )
 
         asyncio.run(exercise())
+
+
+    def test_tls_transport_binds_certificate_to_signed_peer_identity(self):
+        client_cert = Path(self.tmp.name) / "client.pem"
+        client_key = Path(self.tmp.name) / "client.key"
+        subprocess.run(
+            [
+                "openssl", "req", "-x509", "-newkey", "rsa:2048",
+                "-keyout", str(client_key), "-out", str(client_cert),
+                "-sha256", "-days", "2", "-nodes",
+                "-subj", "/CN=localhost",
+                "-addext", "subjectAltName=DNS:localhost",
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        client_der_value = ssl.PEM_cert_to_DER_cert(client_cert.read_text())
+        client_der = (
+            bytes.fromhex(client_der_value)
+            if isinstance(client_der_value, str) else client_der_value
+        )
+
+        server_key = SigningKey.generate(curve=NIST256p)
+        client_signing_key = SigningKey.generate(curve=NIST256p)
+
+        def peer_id(key):
+            return "mgp1-" + hashlib.sha256(
+                key.get_verifying_key().to_der()
+            ).hexdigest()
+
+        server_id = peer_id(server_key)
+        client_id = peer_id(client_signing_key)
+        server_der_value = ssl.PEM_cert_to_DER_cert(self.cert.read_text())
+        server_der = (
+            bytes.fromhex(server_der_value)
+            if isinstance(server_der_value, str) else server_der_value
+        )
+        server_pins = {
+            hashlib.sha256(server_der).hexdigest(): server_id
+        }
+        client_pins = {
+            hashlib.sha256(client_der).hexdigest(): client_id
+        }
+        server_context = create_server_context(
+            certfile=str(self.cert), keyfile=str(self.key),
+            client_ca_file=str(client_cert),
+        )
+        client_context = create_client_context(
+            certfile=str(client_cert), keyfile=str(client_key),
+            server_ca_file=str(self.cert),
+        )
+
+        async def exercise():
+            runtime = PeerNodeRuntime(
+                signing_key=server_key,
+                trusted_peers={client_id: client_signing_key.get_verifying_key().to_der()},
+                replay_guard=ReplayGuard(str(Path(self.tmp.name) / "replay.sqlite")),
+            )
+            server = await start_tls_peer_server(
+                runtime, ssl_context=server_context,
+                trusted_client_fingerprints=client_pins,
+            )
+            try:
+                port = server.sockets[0].getsockname()[1]
+                result = await ping_tls_peer(
+                    "127.0.0.1", port,
+                    signing_key=client_signing_key,
+                    trusted_servers={server_id: server_key.get_verifying_key().to_der()},
+                    ssl_context=client_context,
+                    server_hostname="localhost",
+                    trusted_server_fingerprints=server_pins,
+                )
+                self.assertTrue(result["authenticated"])
+                self.assertEqual(result["server_peer_id"], server_id)
+                self.assertEqual(result["ping"], "PONG")
+            finally:
+                server.close()
+                await server.wait_closed()
+
+        asyncio.run(exercise())
+
 
 
 if __name__ == "__main__":
