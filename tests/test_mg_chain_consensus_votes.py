@@ -251,9 +251,12 @@ class PhaseVoteJournalTests(unittest.TestCase):
         from mg_chain_consensus import ValidatorSet
         from mg_chain_consensus_votes import DOMAIN, PrecommitGate, util
 
-        public_der = self.key.get_verifying_key().to_der()
-        identity = "mgp1-" + hashlib.sha256(public_der).hexdigest()
-        validator_set = ValidatorSet({identity: public_der})
+        keys = [self.key] + [SigningKey.generate(curve=NIST256p) for _ in range(3)]
+        public = {}
+        for key in keys:
+            der = key.get_verifying_key().to_der()
+            public["mgp1-" + hashlib.sha256(der).hexdigest()] = der
+        validator_set = ValidatorSet(public)
         gate = PrecommitGate(
             validator_set, self.journal(), height=24, round_number=0,
             block_hash=self.a, parent_hash=self.parent,
