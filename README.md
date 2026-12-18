@@ -118,3 +118,9 @@ Do not post private keys, seed phrases, passwords, access tokens, or personal in
 ## License
 
 No license has been granted yet. Until a license file is added, all rights are reserved and reuse, redistribution, and modification are not automatically permitted.
+
+
+## Local Android / Termux node
+
+- [Run and check a single-device local node](run_local_node.py)
+- [Termux setup and limitations](docs/LOCAL_TERMUX_NODE.md)
