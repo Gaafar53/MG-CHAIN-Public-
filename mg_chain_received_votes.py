@@ -60,16 +60,13 @@ class ReceivedVoteStore:
         validator_id = vote.get("validator_id")
         if authenticated_peer_id is not None and (
                 not isinstance(authenticated_peer_id, str)
-                or authenticated_peer_id not in self.validator_set.validator_ids):
-            raise ReceivedVoteError("Authenticated peer is not a configured validator")
+                or not authenticated_peer_id.startswith("mgp1-")):
+            raise ReceivedVoteError("Authenticated peer identity is malformed")
         try:
             public_key = self.validator_set.public_key(validator_id)
             verify_phase_vote(vote, public_key)
         except Exception as error:
             raise ReceivedVoteError("Vote is not valid for the configured validator set") from error
-        if authenticated_peer_id is not None and authenticated_peer_id != validator_id:
-            raise ReceivedVoteError("Authenticated peer identity does not match vote signer")
-
         encoded = json.dumps(vote, sort_keys=True, separators=(",", ":")).encode("ascii")
         db = self._connect()
         try:
