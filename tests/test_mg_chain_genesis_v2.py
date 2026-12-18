@@ -38,7 +38,10 @@ class V2GenesisManifestTests(unittest.TestCase):
         second = manifest()
         self.assertEqual(first, second)
         self.assertEqual(genesis_manifest_hash(first), genesis_manifest_hash(second))
-        self.assertEqual(len(genesis_manifest_hash(first)), 64)
+        self.assertEqual(
+            genesis_manifest_hash(first),
+            "5bc1332794746387f6a829d30b1bd47d414b9ab42131f87044ec78a1968a5150",
+        )
 
     def test_manifest_builds_valid_detached_v2_state(self):
         candidate = manifest()
