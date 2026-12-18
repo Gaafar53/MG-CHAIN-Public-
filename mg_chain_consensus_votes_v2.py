@@ -18,7 +18,7 @@ from ecdsa.errors import MalformedPointError
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
 PROTOCOL_VERSION = 2
-DOMAIN = b"MG-CHAIN-PHASE-VOTE-v2\\x00"
+DOMAIN = b"MG-CHAIN-PHASE-VOTE-v2\x00"
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 PEER_ID_RE = re.compile(r"^mgp1-[0-9a-f]{64}$")
 PHASES = {"PREVOTE", "PRECOMMIT"}
