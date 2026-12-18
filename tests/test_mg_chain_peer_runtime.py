@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ecdsa import NIST256p, SigningKey
+from mg_chain_crypto import NIST256p, SigningKey
 
 from mg_chain_peer_protocol import ReplayGuard
 from mg_chain_peer_runtime import (
