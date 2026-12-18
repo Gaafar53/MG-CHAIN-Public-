@@ -41,7 +41,7 @@ The current prototype must not be treated as a production blockchain. Important 
 - Rollback-resistant validator state and anti-equivocation protections.
 - Security review, operational monitoring, and incident-response procedures.
 
-A local test or certificate-verification result does not establish public-network consensus or finality.
+A local test or certificate-verification result does not establish public-network consensus or finality. Experimental consensus foundations now include fixed validator-set rules, phase-specific signed votes, a local PREVOTE gate, PRECOMMIT certificate verification, a durable PREVOTE-quorum lock store, signed round-change evidence with durable anti-equivocation, and a durable round counter. These components still do not implement distributed networking, safe proposal selection across rounds, canonical commit, or finality.
 
 
 ## Published source code
@@ -65,6 +65,10 @@ A local test or certificate-verification result does not establish public-networ
 - [Candidate storage tests](tests/test_mg_chain_store.py)
 - [Candidate storage design and limitations](docs/CANDIDATE_STORAGE.md)
 - [Recovery verification design](docs/RECOVERY_VERIFICATION.md)
+- [Consensus foundations and vote phases](docs/CONSENSUS_SPEC.md)
+- [Experimental durable lock state machine](docs/LOCK_STATE_MACHINE.md)
+- [Signed round-change evidence](docs/ROUND_CHANGE_EVIDENCE.md)
+- [Durable round manager](docs/ROUND_MANAGER.md)
 
 The identity utility creates or loads a local P-256 node identity, restricts the private-key file to owner-only permissions, and prints only the public peer ID and public key. The certificate verifier checks signatures and a quorum count for a supplied validator set. The block-envelope validator checks deterministic structure and hash/linkage only. The state engine applies a restricted set of in-memory transfer rules and checks supply conservation, but does not persist balances or commit blocks. The pipeline returns a candidate state only; the SQLite journal can persist that candidate for recovery but does not commit it or advance a canonical chain tip. These components do not create a live validator network, establish consensus finality, or make the network public.
 
