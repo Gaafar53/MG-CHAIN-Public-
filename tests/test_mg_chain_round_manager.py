@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ecdsa import NIST256p, SigningKey
+from mg_chain_crypto import NIST256p, SigningKey
 from mg_chain_consensus import ValidatorSet
 from mg_chain_locking import LockStateStore
 from mg_chain_round_change import sign_round_change
