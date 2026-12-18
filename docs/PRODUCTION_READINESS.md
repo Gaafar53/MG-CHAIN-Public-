@@ -12,6 +12,20 @@
 - Experimental consensus foundations now include fixed validator-set/quorum rules, signed PREVOTE/PRECOMMIT phases, a local PREVOTE gate, PRECOMMIT certificate verification, a durable PREVOTE-quorum lock store, signed round-change reports with durable anti-equivocation, and a durable round counter advanced only by a verified round-change quorum. These components remain local foundations; they do not provide a complete distributed BFT protocol, safe cross-round proposal selection, canonical commit, or finality.
 - Local SQLite state can still be altered or rolled back by a device administrator.
 
+## Newly implemented experimental peer primitives
+
+- Signed HELLO/CHALLENGE/AUTH/ACK handshake bound to MG-CHAIN network,
+  chain ID, protocol version, peer identities, and fresh nonces.
+- Public-key pinning against an out-of-band trusted-peer allowlist.
+- Durable replay protection for authenticated client nonces.
+- Canonical JSON framing with a 64 KiB message limit and asyncio stream
+  read/write helpers.
+
+These are protocol primitives, not a running P2P network. They do not encrypt
+traffic and do not implement peer discovery, public listeners, connection
+deadlines, rate limiting, bootstrap governance, key rotation, or production
+operations. Do not expose them as a public service.
+
 ## Required engineering gates
 
 ### 1. Deterministic protocol and state machine
