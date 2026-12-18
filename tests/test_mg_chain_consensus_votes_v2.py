@@ -104,6 +104,75 @@ class V2PrevoteJournalTests(unittest.TestCase):
         self.assertEqual(sum(item[0] == "error" and "Conflicting" in item[1]
                              for item in outcomes), 1)
 
+    def _make_quorum(self, *, height, round_number, block_hash):
+        return [
+            self.journal.sign_prevote_once(
+                key, height=height, round_number=round_number,
+                block_hash=block_hash, parent_hash=self.parent,
+            )
+            for key in self.keys[:3]
+        ]
+
+    def test_matching_prevote_quorum_persists_lock_across_restart(self):
+        proof = self._make_quorum(
+            height=20, round_number=1, block_hash=self.block,
+        )
+        lock = self.journal.apply_prevote_quorum_lock(
+            proof, height=20, round_number=1,
+            block_hash=self.block, parent_hash=self.parent,
+        )
+        self.assertTrue(lock["locked"])
+        self.assertEqual(lock["round"], 1)
+        restored = V2PrevoteJournal(self.path, self.public)
+        self.assertEqual(restored.get_lock(20), lock)
+
+    def test_durable_lock_refuses_conflicting_prevote_in_later_round(self):
+        proof = self._make_quorum(
+            height=21, round_number=0, block_hash=self.block,
+        )
+        self.journal.apply_prevote_quorum_lock(
+            proof, height=21, round_number=0,
+            block_hash=self.block, parent_hash=self.parent,
+        )
+        with self.assertRaisesRegex(V2VoteError, "durable V2 height lock"):
+            self.journal.sign_prevote_once(
+                self.keys[0], height=21, round_number=1,
+                block_hash="c" * 64, parent_hash=self.parent,
+            )
+
+    def test_lock_rejects_duplicate_or_insufficient_quorum(self):
+        proof = self._make_quorum(
+            height=22, round_number=0, block_hash=self.block,
+        )
+        with self.assertRaisesRegex(V2VoteError, "Duplicate"):
+            self.journal.apply_prevote_quorum_lock(
+                [proof[0], proof[0], proof[1]], height=22, round_number=0,
+                block_hash=self.block, parent_hash=self.parent,
+            )
+        with self.assertRaisesRegex(V2VoteError, "quorum"):
+            self.journal.apply_prevote_quorum_lock(
+                proof[:2], height=22, round_number=0,
+                block_hash=self.block, parent_hash=self.parent,
+            )
+
+    def test_lock_never_unlocks_for_conflicting_higher_round_proof(self):
+        first = self._make_quorum(
+            height=23, round_number=0, block_hash=self.block,
+        )
+        self.journal.apply_prevote_quorum_lock(
+            first, height=23, round_number=0,
+            block_hash=self.block, parent_hash=self.parent,
+        )
+        conflicting = self._make_quorum(
+            height=23, round_number=1, block_hash="c" * 64,
+        )
+        with self.assertRaisesRegex(V2VoteError, "cannot replace"):
+            self.journal.apply_prevote_quorum_lock(
+                conflicting, height=23, round_number=1,
+                block_hash="c" * 64, parent_hash=self.parent,
+            )
+        self.assertEqual(self.journal.get_lock(23)["block_hash"], self.block)
+
     def test_precommit_signing_is_disabled(self):
         with self.assertRaisesRegex(V2VoteError, "disabled"):
             self.journal.sign_precommit()
