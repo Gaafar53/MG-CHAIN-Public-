@@ -95,6 +95,7 @@ Keep the generated `.mg_chain_node_identity.pem` private. It is excluded by `.gi
 
 - [Public testnet roadmap and launch gates](docs/PUBLIC_TESTNET_ROADMAP.md)
 - [Canonical commit and finality gap analysis](docs/COMMIT_FINALITY_GAP_ANALYSIS.md)
+- [Round-change lock-proof safety review](docs/ROUND_CHANGE_SAFETY_REVIEW.md)
 
 - [Production readiness checklist](docs/PRODUCTION_READINESS.md)
 - [Validator status and limitations](docs/VALIDATOR_STATUS.md)
