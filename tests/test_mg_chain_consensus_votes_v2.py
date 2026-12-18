@@ -1,3 +1,4 @@
+import multiprocessing
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +8,20 @@ from ecdsa import NIST256p, SigningKey
 from mg_chain_consensus_votes_v2 import (
     V2PrevoteJournal, V2VoteError, validator_id_v2, verify_v2_vote,
 )
+
+
+def _concurrent_sign_worker(path, public_keys, secret, block_hash, result_queue):
+    """Run one independent process against the same durable vote slot."""
+    key = SigningKey.from_string(secret, curve=NIST256p)
+    try:
+        journal = V2PrevoteJournal(path, public_keys)
+        vote = journal.sign_prevote_once(
+            key, height=90, round_number=4,
+            block_hash=block_hash, parent_hash="d" * 64,
+        )
+        result_queue.put(("ok", vote["block_hash"]))
+    except Exception as error:
+        result_queue.put(("error", str(error)))
 
 
 class V2PrevoteJournalTests(unittest.TestCase):
@@ -64,6 +79,30 @@ class V2PrevoteJournalTests(unittest.TestCase):
         vote["protocol_version"] = 1
         with self.assertRaises(V2VoteError):
             verify_v2_vote(vote, self.public[vote["validator_id"]])
+
+    def test_two_processes_cannot_sign_conflicting_votes_in_same_slot(self):
+        context = multiprocessing.get_context("spawn")
+        results = context.Queue()
+        args = (self.path, self.public, self.keys[0].to_string())
+        processes = [
+            context.Process(target=_concurrent_sign_worker,
+                            args=(*args, block_hash, results))
+            for block_hash in ("e" * 64, "f" * 64)
+        ]
+        for process in processes:
+            process.start()
+        for process in processes:
+            process.join(20)
+        for process in processes:
+            if process.is_alive():
+                process.terminate()
+                process.join()
+                self.fail("Concurrent PREVOTE process timed out")
+            self.assertEqual(process.exitcode, 0)
+        outcomes = [results.get(timeout=5) for _ in processes]
+        self.assertEqual(sum(item[0] == "ok" for item in outcomes), 1)
+        self.assertEqual(sum(item[0] == "error" and "Conflicting" in item[1]
+                             for item in outcomes), 1)
 
     def test_precommit_signing_is_disabled(self):
         with self.assertRaisesRegex(V2VoteError, "disabled"):
