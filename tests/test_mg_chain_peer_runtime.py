@@ -1,0 +1,94 @@
+import asyncio
+import tempfile
+import unittest
+from pathlib import Path
+
+from ecdsa import NIST256p, SigningKey
+
+from mg_chain_peer_protocol import ReplayGuard
+from mg_chain_peer_runtime import PeerNodeRuntime, PeerRuntimeError, ping_peer
+
+
+class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.client = SigningKey.generate(curve=NIST256p)
+        self.server = SigningKey.generate(curve=NIST256p)
+        self.client_id, self.client_der = self._details(self.client)
+        self.server_id, self.server_der = self._details(self.server)
+        self.trusted = {
+            self.client_id: self.client_der,
+            self.server_id: self.server_der,
+        }
+        self.runtime = PeerNodeRuntime(
+            signing_key=self.server,
+            trusted_peers=self.trusted,
+            replay_guard=ReplayGuard(str(Path(self.tmp.name) / "replay.sqlite")),
+            max_connections=2,
+        )
+        self.host, self.port = await self.runtime.start()
+
+    async def asyncTearDown(self):
+        await self.runtime.close()
+        self.tmp.cleanup()
+
+    @staticmethod
+    def _details(key):
+        import hashlib
+        der = key.get_verifying_key().to_der()
+        return "mgp1-" + hashlib.sha256(der).hexdigest(), der
+
+    async def test_two_nodes_complete_authenticated_ping(self):
+        result = await ping_peer(
+            self.host, self.port, signing_key=self.client,
+            trusted_servers={self.server_id: self.server_der})
+        self.assertTrue(result["authenticated"])
+        self.assertEqual(result["server_peer_id"], self.server_id)
+        self.assertEqual(result["ping"], "PONG")
+        self.assertEqual(result["transport"], "LOOPBACK_ONLY")
+
+    async def test_status_request_returns_only_read_only_metadata(self):
+        import asyncio
+        from mg_chain_peer_protocol import (
+            create_hello, create_auth, verify_challenge, verify_ack,
+            write_frame, read_frame,
+        )
+        reader, writer = await asyncio.open_connection(self.host, self.port)
+        try:
+            hello = create_hello(self.client)
+            await write_frame(writer, hello)
+            challenge = await read_frame(reader)
+            verify_challenge(hello, challenge, {self.server_id: self.server_der})
+            auth = create_auth(self.client, hello, challenge)
+            await write_frame(writer, auth)
+            ack = await read_frame(reader)
+            verify_ack(hello, challenge, ack, {self.server_id: self.server_der})
+            await write_frame(writer, {"type": "STATUS"})
+            status = await read_frame(reader)
+            self.assertEqual(status["runtime"], "LOOPBACK_EXPERIMENTAL")
+            self.assertEqual(status["chain_id"], 7737005)
+            self.assertEqual(status["authenticated_peer_id"], self.client_id)
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async def test_non_loopback_bind_and_connect_are_refused(self):
+        with self.assertRaisesRegex(PeerRuntimeError, "loopback"):
+            await self.runtime.start(host="0.0.0.0", port=0)
+        with self.assertRaisesRegex(PeerRuntimeError, "loopback"):
+            await ping_peer(
+                "8.8.8.8", 12345, signing_key=self.client,
+                trusted_servers={self.server_id: self.server_der})
+
+    async def test_untrusted_peer_is_closed(self):
+        stranger = SigningKey.generate(curve=NIST256p)
+        stranger_id, stranger_der = self._details(stranger)
+        result = await ping_peer(
+            self.host, self.port, signing_key=stranger,
+            trusted_servers={self.server_id: self.server_der})
+        # The server closes the socket before authentication succeeds.
+        self.assertFalse(result["authenticated"])
+
+
+if __name__ == "__main__":
+    unittest.main()
