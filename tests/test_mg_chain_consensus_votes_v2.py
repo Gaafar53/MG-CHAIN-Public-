@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ecdsa import NIST256p, SigningKey, util
+from mg_chain_crypto import NIST256p, SigningKey, util
 
 from mg_chain_consensus_votes_v2 import (
     V2PrevoteJournal, V2VoteError, _payload, validator_id_v2, verify_v2_vote,
@@ -177,7 +177,7 @@ class V2PrevoteJournalTests(unittest.TestCase):
                 "validator_id": validator_id_v2(key.get_verifying_key().to_der()),
             }
             vote = dict(unsigned)
-            vote["signature"] = base64.b64encode(key.sign_deterministic(
+            vote["signature"] = base64.b64encode(key.sign(
                 _payload(unsigned), hashfunc=hashlib.sha256,
                 sigencode=util.sigencode_der,
             )).decode("ascii")
