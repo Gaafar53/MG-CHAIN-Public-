@@ -9,9 +9,9 @@ import hashlib
 import json
 import re
 
-from ecdsa import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
-from ecdsa.der import UnexpectedDER
-from ecdsa.errors import MalformedPointError
+from mg_chain_crypto import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
+from mg_chain_crypto import UnexpectedDER
+from mg_chain_crypto import MalformedPointError
 
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
