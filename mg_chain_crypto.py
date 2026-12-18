@@ -63,3 +63,126 @@ def is_p256_private_key(key):
         isinstance(key, ec.EllipticCurvePrivateKey)
         and isinstance(key.curve, _CURVE)
     )
+
+
+# Transitional API for migrating protocol modules without changing their
+# serialized public-key or DER-signature encodings. All secret operations are
+# delegated to cryptography/OpenSSL; no pure-Python elliptic-curve arithmetic
+# remains in this compatibility surface.
+import hashlib as _hashlib
+from types import SimpleNamespace as _SimpleNamespace
+from cryptography.exceptions import InvalidSignature as _InvalidSignature
+from cryptography.hazmat.primitives import hashes as _hashes
+
+class BadSignatureError(ValueError):
+    """Signature verification failed."""
+
+
+class UnexpectedDER(ValueError):
+    """Public key DER is malformed or non-canonical."""
+
+
+class MalformedPointError(ValueError):
+    """Public key point is invalid."""
+
+
+class _P256Curve:
+    name = "NIST256p"
+
+
+NIST256p = _P256Curve()
+util = _SimpleNamespace(sigencode_der=object(), sigdecode_der=object())
+
+
+def _hash_algorithm(hashfunc):
+    if hashfunc not in (None, _hashlib.sha256):
+        raise CryptoBackendError("Only SHA-256 signatures are supported")
+    return _hashes.SHA256()
+
+
+class VerifyingKey:
+    def __init__(self, key):
+        if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(
+            key.curve, ec.SECP256R1
+        ):
+            raise CryptoBackendError("Public key must use P-256")
+        self._key = key
+        self.curve = NIST256p
+
+    @classmethod
+    def from_der(cls, der):
+        if not isinstance(der, bytes) or not der:
+            raise UnexpectedDER("Public key DER must be non-empty bytes")
+        try:
+            key = serialization.load_der_public_key(der)
+        except (TypeError, ValueError) as error:
+            raise UnexpectedDER("Invalid public key DER") from error
+        try:
+            result = cls(key)
+        except CryptoBackendError as error:
+            raise MalformedPointError("Public key is not P-256") from error
+        if result.to_der() != der:
+            raise UnexpectedDER("Public key DER is not canonical")
+        return result
+
+    def to_der(self):
+        return self._key.public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+
+    def verify(self, signature, data, *, hashfunc=None, sigdecode=None):
+        if sigdecode not in (None, util.sigdecode_der):
+            raise CryptoBackendError("Only ASN.1 DER ECDSA signatures are supported")
+        try:
+            self._key.verify(signature, data, ec.ECDSA(_hash_algorithm(hashfunc)))
+        except _InvalidSignature as error:
+            raise BadSignatureError("Invalid ECDSA signature") from error
+        return True
+
+
+class SigningKey:
+    def __init__(self, key):
+        _require_p256_private_key(key)
+        self._key = key
+        self.curve = NIST256p
+
+    @classmethod
+    def generate(cls, *, curve=NIST256p):
+        if curve is not NIST256p:
+            raise CryptoBackendError("Only P-256 keys are supported")
+        return cls(generate_private_key())
+
+    @classmethod
+    def from_pem(cls, pem):
+        return cls(load_private_key(pem))
+
+    @classmethod
+    def from_string(cls, secret, *, curve=NIST256p):
+        if curve is not NIST256p or not isinstance(secret, bytes) or len(secret) != 32:
+            raise CryptoBackendError("A 32-byte P-256 private scalar is required")
+        return cls(ec.derive_private_key(int.from_bytes(secret, "big"), _CURVE()))
+
+    @classmethod
+    def from_secret_exponent(cls, secret, *, curve=NIST256p):
+        if curve is not NIST256p or type(secret) is not int or secret < 1:
+            raise CryptoBackendError("A positive P-256 private scalar is required")
+        try:
+            return cls(ec.derive_private_key(secret, _CURVE()))
+        except ValueError as error:
+            raise CryptoBackendError("P-256 private scalar is out of range") from error
+
+    def get_verifying_key(self):
+        return VerifyingKey(self._key.public_key())
+
+    def to_pem(self):
+        return private_key_to_pem(self._key)
+
+    def to_string(self):
+        value = self._key.private_numbers().private_value
+        return value.to_bytes(32, "big")
+
+    def sign(self, data, *, hashfunc=_hashlib.sha256, sigencode=None):
+        if sigencode not in (None, util.sigencode_der):
+            raise CryptoBackendError("Only ASN.1 DER ECDSA signatures are supported")
+        return self._key.sign(data, ec.ECDSA(_hash_algorithm(hashfunc)))
