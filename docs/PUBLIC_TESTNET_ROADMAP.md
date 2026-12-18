@@ -1,0 +1,75 @@
+# MG-CHAIN Public Testnet Roadmap
+
+**Current status: NOT PUBLIC / NOT A TESTNET.** This document is an implementation gate, not a launch announcement.
+
+## Why the current node cannot be exposed
+
+The current `PeerNodeRuntime` intentionally accepts only literal loopback addresses. The local runner binds to `127.0.0.1`, and reports `public_network: false` and `finalized: false`. Do not bypass this restriction by changing the bind address or opening the port: the current transport has no TLS, authenticated peer discovery, or production ingress protections.
+
+## Gate 0 — Freeze a reproducible network specification
+
+- Publish and review a canonical genesis document with chain ID, protocol version, initial state, validator-set policy, and a cryptographic genesis hash.
+- Define canonical serialization and hash algorithms, block validity rules, timestamp policy, transaction ordering, and state transition semantics.
+- Pin dependency versions and publish reproducible build/test instructions.
+- Add a public testnet disclaimer: test assets have no promised value or redemption.
+
+**Exit evidence:** independent implementations calculate the same genesis hash and deterministic state root from the published file.
+
+## Gate 1 — Secure public transport
+
+- Design a versioned peer protocol over TLS 1.3 (or an equivalently reviewed secure transport).
+- Authenticate peers using pinned node identities or a documented certificate authority model.
+- Bind peer identity to the transport session; defend against replay, downgrade, oversized frames, connection exhaustion, and malformed messages.
+- Add explicit inbound/outbound peer allowlists, rate limits, connection quotas, timeouts, and safe shutdown.
+- Keep private validator signing keys separate from network identity keys; document secure key storage and rotation.
+- Keep the loopback runtime as a test harness. Do not expose it directly to the Internet.
+
+**Exit evidence:** negative tests for invalid certificates, wrong identities, replay, malformed/oversized frames, resource exhaustion, and protocol-version mismatch; independent security review.
+
+## Gate 2 — Real multi-host peer networking
+
+- Implement peer discovery/bootstrap with operator-controlled seed nodes and signed peer records.
+- Implement bounded gossip for transactions, proposals, votes, and blocks.
+- Add peer scoring, duplicate suppression, backpressure, and partition/reconnect handling.
+- Test across genuinely independent hosts and networks, not multiple processes on one device.
+
+**Exit evidence:** at least four independently operated validator hosts communicate over the public Internet and recover from peer restarts and network partitions.
+
+## Gate 3 — Canonical consensus and finality
+
+- Complete proposal selection, round changes, locking, vote validation, and canonical commit as one audited state machine.
+- Persist all safety-critical consensus state before sending acknowledgements.
+- Define fork-choice/recovery behavior and deterministic replay from genesis.
+- Ensure an acknowledgement is never described as finality unless a commit certificate and canonical state transition have been independently verified.
+
+**Exit evidence:** independent nodes converge on identical committed block hashes and state roots; adversarial and crash/restart tests demonstrate safety and liveness assumptions.
+
+## Gate 4 — Public testnet operations
+
+- Publish operator documentation, genesis hash, seed endpoints, protocol versions, monitoring endpoints, and incident contacts.
+- Provide dashboards for peer count, block height, finalized height, validator participation, latency, and errors.
+- Add upgrade coordination, release signing, backups, incident response, and a security disclosure process.
+- Run a sustained public testnet period with no production-value assets.
+
+**Exit evidence:** public status page and reproducible independent operator onboarding; no unresolved critical/high security findings.
+
+## Gate 5 — Mainnet decision
+
+Mainnet is a separate release decision. Require external protocol/security audits, documented governance and upgrade controls, independent validator operators, recovery drills, and a public launch checklist. Do not represent testnet tokens as redeemable or transferable value.
+
+## Immediate next engineering tasks
+
+1. Keep the current loopback service private.
+2. Write the transport threat model and TLS peer-identity design.
+3. Specify genesis and canonical state-root format.
+4. Implement the secure transport behind a new runtime interface with tests; do not weaken the existing loopback guard.
+5. Only then plan a multi-host test deployment.
+
+## Current verified limitations
+
+- Local runner is a single-device loopback harness.
+- Peer runtime rejects non-loopback bind/connect addresses.
+- No production TLS transport or peer discovery.
+- No complete canonical block commit/finality.
+- No independently operated public validator set.
+- Therefore MG-CHAIN is not currently a public network or mainnet.
