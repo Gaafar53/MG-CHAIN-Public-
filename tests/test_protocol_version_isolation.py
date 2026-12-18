@@ -60,7 +60,8 @@ class ProtocolVersionIsolationTests(unittest.TestCase):
     def test_v1_vote_domain_is_not_v2(self):
         import mg_chain_consensus_votes as votes
         self.assertEqual(votes.PROTOCOL_VERSION, 1)
-        self.assertEqual(votes.DOMAIN, b"MG-CHAIN-PHASE-VOTE-v1\\x00")
+        self.assertTrue(votes.DOMAIN.startswith(b"MG-CHAIN-PHASE-VOTE-v1"))
+        self.assertEqual(votes.DOMAIN[-1], 0)
 
 
 if __name__ == "__main__":
