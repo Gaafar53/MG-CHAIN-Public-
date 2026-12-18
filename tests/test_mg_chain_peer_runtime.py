@@ -6,7 +6,10 @@ from pathlib import Path
 from ecdsa import NIST256p, SigningKey
 
 from mg_chain_peer_protocol import ReplayGuard
-from mg_chain_peer_runtime import PeerNodeRuntime, PeerRuntimeError, ping_peer, request_block_batch
+from mg_chain_peer_runtime import (
+    PeerNodeRuntime, PeerRuntimeError, ping_peer, request_block_batch,
+    send_phase_vote,
+)
 
 
 class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
@@ -24,6 +27,7 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
             {"block": {"height": 2}, "votes": [], "round": 0},
             {"block": {"height": 3}, "votes": [], "round": 0},
         ]
+        self.received_votes = []
         self.runtime = PeerNodeRuntime(
             signing_key=self.server,
             trusted_peers=self.trusted,
@@ -32,6 +36,9 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
             sync_provider=lambda start, limit: self.sync_entries[
                 max(0, start - 2):max(0, start - 2) + limit
             ],
+            vote_handler=lambda vote, authenticated_peer_id: (
+                self.received_votes.append((vote, authenticated_peer_id)) or True
+            ),
         )
         self.host, self.port = await self.runtime.start()
 
@@ -78,6 +85,40 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
         finally:
             writer.close()
             await writer.wait_closed()
+
+    async def test_authenticated_peer_can_relay_signed_phase_vote(self):
+        from mg_chain_consensus_votes import PhaseVoteJournal
+        journal = PhaseVoteJournal(str(Path(self.tmp.name) / "client-votes.sqlite"))
+        vote = journal.sign_once(
+            self.client, height=5, round_number=0, phase="PREVOTE",
+            block_hash="a" * 64, parent_hash="b" * 64,
+        )
+        result = await send_phase_vote(
+            self.host, self.port, vote, signing_key=self.client,
+            trusted_servers={self.server_id: self.server_der},
+        )
+        self.assertTrue(result["authenticated"])
+        self.assertTrue(result["accepted"])
+        self.assertEqual(result["phase"], "PREVOTE")
+        self.assertFalse(result["finalized"])
+        self.assertEqual(len(self.received_votes), 1)
+        self.assertEqual(self.received_votes[0][0], vote)
+        self.assertEqual(self.received_votes[0][1], self.client_id)
+
+    async def test_peer_vote_relay_rejects_tampered_signature(self):
+        from mg_chain_consensus_votes import PhaseVoteJournal
+        journal = PhaseVoteJournal(str(Path(self.tmp.name) / "tampered-votes.sqlite"))
+        vote = journal.sign_once(
+            self.client, height=6, round_number=0, phase="PREVOTE",
+            block_hash="c" * 64, parent_hash="d" * 64,
+        )
+        vote["block_hash"] = "e" * 64
+        with self.assertRaisesRegex(PeerRuntimeError, "relay failed"):
+            await send_phase_vote(
+                self.host, self.port, vote, signing_key=self.client,
+                trusted_servers={self.server_id: self.server_der},
+            )
+        self.assertEqual(self.received_votes, [])
 
     async def test_authenticated_peer_can_request_bounded_block_batch(self):
         result = await request_block_batch(
