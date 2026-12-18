@@ -41,6 +41,53 @@ class NativeCryptoBackendTests(unittest.TestCase):
                 sigdecode=util.sigdecode_der,
             )
 
+
+    def test_fixed_sec1_pem_and_spki_der_compatibility_fixture(self):
+        # Fixed P-256 SEC1/SPKI fixture. It validates the legacy wire formats;
+        # it is not represented as a captured production wallet backup.
+        import base64
+
+        legacy_pem = (
+            b"-----BEGIN EC PRIVATE KEY-----\\n"
+            b"MHcCAQEEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHoAoGCCqGSM49\\n"
+            b"AwEHoUQDQgAEjlM7b6C/e0YluzBmfAH7YH75+LioD+9bMAYocDGHsqNz6x294DMY\\n"
+            b"Nm0Gn4Om9ZAAU8c2M8sEGyHFXhqGwfQAtA==\\n"
+            b"-----END EC PRIVATE KEY-----\\n"
+        )
+        expected_public_der = base64.b64decode(
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjlM7b6C/e0YluzBmfAH7YH75+LioD+9bMAYocDGHsqNz6x294DMYNm0Gn4Om9ZAAU8c2M8sEGyHFXhqGwfQAtA=="
+        )
+        key = SigningKey.from_pem(legacy_pem)
+        self.assertEqual(
+            key.get_verifying_key().to_der(),
+            expected_public_der,
+        )
+        self.assertEqual(
+            __import__("hashlib").sha256(expected_public_der).hexdigest(),
+            "11086649cd3e5d1892200a4200b165bbea5c9f9b47ca83792d4f9a1ef0dc8921",
+        )
+        self.assertEqual(
+            VerifyingKey.from_der(expected_public_der).to_der(),
+            expected_public_der,
+        )
+
+    def test_fixed_der_signature_compatibility_fixture(self):
+        import base64
+
+        public_der = base64.b64decode(
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjlM7b6C/e0YluzBmfAH7YH75+LioD+9bMAYocDGHsqNz6x294DMYNm0Gn4Om9ZAAU8c2M8sEGyHFXhqGwfQAtA=="
+        )
+        signature = base64.b64decode(
+            "MEUCIQDguIFbakphhA/3j1c2qGomP/uuDhdj90VxAxBw3GE/MwIgIX77YqxlFbI6VHES8kI40q3vnTCzZcaHODE/0vKOOJo="
+        )
+        public = VerifyingKey.from_der(public_der)
+        self.assertTrue(public.verify(
+            signature,
+            b"MG-CHAIN legacy format fixture",
+            hashfunc=hashlib.sha256,
+            sigdecode=util.sigdecode_der,
+        ))
+
     def test_rejects_non_p256_public_key(self):
         key = ec.generate_private_key(ec.SECP256K1())
         der = key.public_key().public_bytes(
