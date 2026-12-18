@@ -181,8 +181,16 @@ class PhaseVoteJournal:
                 raise PhaseVoteError("PREVOTE quorum not reached; PRECOMMIT refused")
             if identity not in seen:
                 raise PhaseVoteError("Local validator must PREVOTE before PRECOMMIT")
-            if not callable(getattr(lock_store, "apply_prevote_quorum", None)):
-                raise PhaseVoteError("PRECOMMIT requires a durable validator lock store")
+            from mg_chain_locking import LockStateStore
+            if not isinstance(lock_store, LockStateStore):
+                raise PhaseVoteError("PRECOMMIT requires a real durable validator lock store")
+            if (lock_store.validator_set.validator_ids != validator_set.validator_ids
+                    or any(
+                        lock_store.validator_set.public_key(validator_id)
+                        != validator_set.public_key(validator_id)
+                        for validator_id in validator_set.validator_ids
+                    )):
+                raise PhaseVoteError("Lock store validator set does not match PRECOMMIT validator set")
             try:
                 lock = lock_store.apply_prevote_quorum(
                     prevote_evidence, height=height, round_number=round_number,
