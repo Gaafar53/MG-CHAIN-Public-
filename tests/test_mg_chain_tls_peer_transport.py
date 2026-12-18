@@ -83,6 +83,19 @@ class TLSPeerAdapterTests(unittest.TestCase):
 
         asyncio.run(exercise())
 
+    def test_adapter_rejects_invalid_host_types_and_names(self):
+        async def exercise():
+            for host in (None, "", "localhost", "example.com", "0.0.0.0", "::"):
+                with self.subTest(host=host):
+                    with self.assertRaises(TLSPeerTransportError):
+                        await start_tls_peer_server(
+                            _EchoRuntime(), ssl_context=self.server_context,
+                            trusted_client_fingerprints=self.pins,
+                            host=host,
+                        )
+
+        asyncio.run(exercise())
+
     def test_adapter_rejects_non_loopback_bind(self):
         async def exercise():
             with self.assertRaises(TLSPeerTransportError):
