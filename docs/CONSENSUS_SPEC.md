@@ -34,7 +34,7 @@ For each height, validators progress through rounds. Each round has a determinis
 
 A nil vote advances protocol progress without selecting a block. Timeouts and round changes must be specified so a stalled proposer does not permanently halt progress.
 
-The phase-vote journal, local PREVOTE quorum gate, and PRECOMMIT certificate verifier exist as experimental single-process foundations. They do not provide network-wide message collection or formal lock/unlock behavior.
+The phase-vote journal, local PREVOTE quorum gate, and PRECOMMIT certificate verifier exist as experimental single-process foundations. PRECOMMIT signing now requires a durable lock-store transition from the exact matching PREVOTE quorum before a signature is returned; a failed signing attempt leaves the lock intact. They do not provide network-wide message collection or formal lock/unlock behavior.
 
 ## 4. Vote message and signing domain
 
