@@ -147,11 +147,15 @@ class PhaseVoteJournalTests(unittest.TestCase):
             validator_set,
             PhaseVoteJournal(str(Path(self.temp.name) / "no-lock-gate.sqlite")),
             height=11, round_number=0, block_hash=self.a, parent_hash=self.parent)
+        status = None
         for i, key in enumerate(keys[:3]):
             journal = PhaseVoteJournal(str(Path(self.temp.name) / f"no-lock-pv-{i}.sqlite"))
-            gate.add_prevote(journal.sign_once(
+            status = gate.add_prevote(journal.sign_once(
                 key, height=11, round_number=0, phase="PREVOTE",
                 block_hash=self.a, parent_hash=self.parent))
+        self.assertTrue(status["prevote_quorum"])
+        self.assertFalse(status["lock_store_ready"])
+        self.assertFalse(status["precommit_allowed"])
         with self.assertRaisesRegex(PhaseVoteError, "durable validator lock store"):
             gate.make_precommit(keys[0])
 
