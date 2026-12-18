@@ -107,9 +107,9 @@ class NativeCryptoBackendTests(unittest.TestCase):
 
     def test_rejects_zero_and_out_of_range_private_scalars(self):
         with self.assertRaises(CryptoBackendError):
-            SigningKey.from_string(b"\\x00" * 32)
+            SigningKey.from_string(b"\x00" * 32)
         with self.assertRaises(CryptoBackendError):
-            SigningKey.from_string(b"\\xff" * 32)
+            SigningKey.from_string(b"\xff" * 32)
 
     def test_rejects_non_p256_public_key(self):
         key = ec.generate_private_key(ec.SECP256K1())
