@@ -7,7 +7,7 @@ from ecdsa import NIST256p, SigningKey
 from mg_chain_peer_protocol import (
     PeerProtocolError, ReplayGuard, create_hello, verify_hello,
     create_challenge, verify_challenge, create_auth, verify_auth,
-    create_ack, verify_ack, encode_frame, decode_frame,
+    create_ack, verify_ack, encode_frame, decode_frame, MAX_FRAME_BYTES,
 )
 
 
