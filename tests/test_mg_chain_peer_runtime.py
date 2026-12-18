@@ -6,7 +6,7 @@ from pathlib import Path
 from ecdsa import NIST256p, SigningKey
 
 from mg_chain_peer_protocol import ReplayGuard
-from mg_chain_peer_runtime import PeerNodeRuntime, PeerRuntimeError, ping_peer
+from mg_chain_peer_runtime import PeerNodeRuntime, PeerRuntimeError, ping_peer, request_block_batch
 
 
 class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
@@ -20,11 +20,18 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.client_id: self.client_der,
             self.server_id: self.server_der,
         }
+        self.sync_entries = [
+            {"block": {"height": 2}, "votes": [], "round": 0},
+            {"block": {"height": 3}, "votes": [], "round": 0},
+        ]
         self.runtime = PeerNodeRuntime(
             signing_key=self.server,
             trusted_peers=self.trusted,
             replay_guard=ReplayGuard(str(Path(self.tmp.name) / "replay.sqlite")),
             max_connections=2,
+            sync_provider=lambda start, limit: self.sync_entries[
+                max(0, start - 2):max(0, start - 2) + limit
+            ],
         )
         self.host, self.port = await self.runtime.start()
 
@@ -71,6 +78,26 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
         finally:
             writer.close()
             await writer.wait_closed()
+
+    async def test_authenticated_peer_can_request_bounded_block_batch(self):
+        result = await request_block_batch(
+            self.host, self.port, signing_key=self.client,
+            trusted_servers={self.server_id: self.server_der},
+            from_height=2, max_blocks=1,
+        )
+        self.assertTrue(result["authenticated"])
+        self.assertFalse(result["validated"])
+        self.assertEqual(result["server_peer_id"], self.server_id)
+        self.assertEqual(len(result["entries"]), 1)
+        self.assertEqual(result["entries"][0]["block"]["height"], 2)
+
+    async def test_sync_request_rejects_invalid_bounds(self):
+        with self.assertRaisesRegex(PeerRuntimeError, "max_blocks"):
+            await request_block_batch(
+                self.host, self.port, signing_key=self.client,
+                trusted_servers={self.server_id: self.server_der},
+                from_height=2, max_blocks=33,
+            )
 
     async def test_non_loopback_bind_and_connect_are_refused(self):
         with self.assertRaisesRegex(PeerRuntimeError, "loopback"):
