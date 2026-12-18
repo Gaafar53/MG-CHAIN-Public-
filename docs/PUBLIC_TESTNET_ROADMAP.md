@@ -8,12 +8,13 @@ The current `PeerNodeRuntime` intentionally accepts only literal loopback addres
 
 ## Gate 0 — Freeze a reproducible network specification
 
+- Resolve the MG Coin numeric-format blocker before freezing transaction or state-root encodings: [Issue #3](https://github.com/Gaafar53/MG-CHAIN-Public-/issues/3). The current 18-decimal asset configuration conflicts with the prototype's `2^53 - 1` integer ceiling.
 - Publish and review a canonical genesis document with chain ID, protocol version, initial state, validator-set policy, and a cryptographic genesis hash.
 - Define canonical serialization and hash algorithms, block validity rules, timestamp policy, transaction ordering, and state transition semantics.
 - Pin dependency versions and publish reproducible build/test instructions.
 - Add a public testnet disclaimer: test assets have no promised value or redemption.
 
-**Exit evidence:** independent implementations calculate the same genesis hash and deterministic state root from the published file.
+**Exit evidence:** independent implementations calculate the same genesis hash and deterministic state root from the published file, including shared numeric-encoding test vectors.
 
 ## Gate 1 — Secure public transport
 
@@ -60,10 +61,11 @@ Mainnet is a separate release decision. Require external protocol/security audit
 ## Immediate next engineering tasks
 
 1. Keep the current loopback service private.
-2. Write the transport threat model and TLS peer-identity design.
-3. Specify genesis and canonical state-root format.
-4. Implement the secure transport behind a new runtime interface with tests; do not weaken the existing loopback guard.
-5. Only then plan a multi-host test deployment.
+2. Resolve and test the 18-decimal numeric representation ([Issue #3](https://github.com/Gaafar53/MG-CHAIN-Public-/issues/3)).
+3. Specify canonical genesis and state-root formats only after the numeric encoding is fixed.
+4. Write the transport threat model and TLS peer-identity design.
+5. Implement secure transport behind a new runtime interface with tests; do not weaken the existing loopback guard.
+6. Only then plan a multi-host test deployment.
 
 ## Current verified limitations
 
@@ -71,5 +73,6 @@ Mainnet is a separate release decision. Require external protocol/security audit
 - Peer runtime rejects non-loopback bind/connect addresses.
 - No production TLS transport or peer discovery.
 - No complete canonical block commit/finality.
+- The state and block prototypes use a safe-integer ceiling incompatible with ordinary 18-decimal base-unit amounts; see [Issue #3](https://github.com/Gaafar53/MG-CHAIN-Public-/issues/3).
 - No independently operated public validator set.
 - Therefore MG-CHAIN is not currently a public network or mainnet.
