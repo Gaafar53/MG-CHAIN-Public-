@@ -43,6 +43,14 @@ The current prototype must not be treated as a production blockchain. Important 
 
 A local test or certificate-verification result does not establish public-network consensus or finality.
 
+
+## Project documentation
+
+- [Production readiness checklist](docs/PRODUCTION_READINESS.md)
+- [Validator status and limitations](docs/VALIDATOR_STATUS.md)
+- [Contribution guidelines](CONTRIBUTING.md)
+- [Security reporting policy](SECURITY.md)
+
 ## Contributing and reviewing
 
 Technical feedback is welcome. Useful areas for review include protocol design, threat modeling, cryptographic implementation, state-transition correctness, Android client architecture, testing, and documentation.
