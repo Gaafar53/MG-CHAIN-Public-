@@ -140,8 +140,8 @@ class VerifyingKey:
             raise CryptoBackendError("Only ASN.1 DER ECDSA signatures are supported")
         try:
             self._key.verify(signature, data, ec.ECDSA(_hash_algorithm(hashfunc)))
-        except _InvalidSignature as error:
-            raise BadSignatureError("Invalid ECDSA signature") from error
+        except (_InvalidSignature, TypeError, ValueError) as error:
+            raise BadSignatureError("Invalid or malformed ECDSA signature") from error
         return True
 
 
