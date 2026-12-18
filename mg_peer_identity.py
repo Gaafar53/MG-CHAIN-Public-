@@ -13,7 +13,7 @@ import stat
 from pathlib import Path
 
 from mg_chain_crypto import (
-    CryptoBackendError, generate_private_key, is_p256_private_key,
+    CryptoBackendError, SigningKey, is_p256_private_key,
     load_private_key, private_key_to_pem, public_key_der,
 )
 
@@ -36,11 +36,11 @@ def load_or_create_identity(path):
         except OSError as error:
             raise OSError("Unable to restrict node identity file permissions") from error
         try:
-            return load_private_key(path.read_bytes())
+            return SigningKey(load_private_key(path.read_bytes()))
         except CryptoBackendError as error:
             raise ValueError("Node identity key must use P-256") from error
 
-    key = generate_private_key()
+    key = SigningKey.generate()
     fd = os.open(
         str(path),
         os.O_WRONLY | os.O_CREAT | os.O_EXCL,
