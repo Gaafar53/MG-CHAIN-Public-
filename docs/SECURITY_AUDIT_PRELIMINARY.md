@@ -1,0 +1,123 @@
+# MG-CHAIN Preliminary Security Review
+
+**Review date:** 2026-12-19  
+**Review type:** Repository-level static review and CI evidence review  
+**Status:** Preliminary; not an independent third-party audit  
+**Deployment decision:** NO-GO for public testnet or mainnet
+
+## Scope reviewed
+
+The review inspected the repository security policy and the current implementations of:
+- TLS 1.3 peer transport and certificate fingerprint pinning;
+- signed peer handshake and peer runtime identity binding;
+- bounded block-batch retrieval and local batch validation;
+- validator-set configuration, PREVOTE/PRECOMMIT gates, durable locks,
+  round-change certificates, and candidate storage;
+- the GitHub Actions test workflow.
+
+## Positive controls observed
+
+1. TLS peer adapter accepts literal loopback IP addresses only.
+2. Server and client require explicit certificate fingerprint allowlists.
+3. TLS certificate identity is compared with the signed MG peer identity.
+4. Peer protocol pins public keys out-of-band and uses nonce-based signed
+   handshakes with replay protection.
+5. Sync requests cap batches at 32 blocks; batch validation caps encoded input
+   at 8 MiB and stages results without fork choice or canonical-tip mutation.
+6. Candidate storage explicitly avoids commit/finality and revalidates recovered
+   state against caller-supplied trusted inputs.
+7. PRECOMMIT requires matching PREVOTE quorum evidence and a durable lock.
+   The current conservative implementation intentionally has no general unlock.
+8. Security policy accurately warns against public deployment and real funds.
+
+## Findings and required work
+
+### P0 — No production consensus commit/finality protocol
+
+The reviewed consensus modules explicitly describe themselves as experimental
+foundations. The round manager advances a local round counter only; the
+round-change certificate does not unlock a validator. The vote coordinator can
+verify PRECOMMIT quorum evidence but deliberately does not commit or finalize.
+There is no complete, independently reviewed safety/liveness proof or
+production canonical-chain commit path.
+
+**Required:** keep public deployment disabled. Complete a protocol specification,
+formal safety/liveness analysis, adversarial multi-process tests, crash/restart
+tests, and independent review before implementing or enabling commit/finality.
+
+### P0 — No independent validator operation evidence
+
+A configured validator set and cryptographic quorum do not prove that
+validators are operated by independent people, hosts, networks, or
+administrative domains.
+
+**Required:** before any public testnet, document operator identity and
+independence checks, separate infrastructure, key custody, monitoring,
+incident response, and validator onboarding/offboarding procedures.
+
+### P1 — Certificate lifecycle is not production-ready
+
+The inspected TLS adapter relies on externally provisioned certificate
+materials and static fingerprint allowlists. The inspected code does not
+provide a complete production lifecycle for issuance, renewal, rotation,
+revocation, emergency replacement, or secure distribution of trust changes.
+
+**Required:** design and independently review certificate lifecycle and
+trust-anchor governance. Do not weaken pinning or accept arbitrary certificates
+to simplify deployment.
+
+### P1 — Resource-exhaustion and operational hardening remain incomplete
+
+The adapter sets stream limits, backlog and handshake timeouts, and sync batch
+limits. The reviewed scope does not establish production-grade global/per-peer
+rate limiting, connection quotas, CPU/memory budgets, queue backpressure,
+abuse monitoring, or tested overload recovery across the complete runtime.
+
+**Required:** add explicit limits and adversarial tests at every protocol layer;
+measure behavior under load on isolated test infrastructure before exposure.
+
+### P1 — Peer trust and key governance are operationally manual
+
+The peer handshake requires out-of-band pinned peer keys. The review did not
+find a complete authenticated peer discovery, trust update, key revocation, or
+operator recovery workflow.
+
+**Required:** specify and test secure peer enrollment, removal, rotation,
+revocation, and recovery without accepting untrusted peer-provided trust data.
+
+### P1 — Sync validation is not fork choice or finality
+
+The sync verifier stages contiguous blocks against a caller-supplied trusted
+parent state and validator configuration. It explicitly does not select forks,
+persist a canonical tip, commit, or finalize.
+
+**Required:** keep candidate data separate from canonical state until a reviewed
+consensus commit protocol and deterministic fork-choice/recovery rules exist.
+
+### P2 — Test evidence is not a substitute for independent audit
+
+Passing repository CI proves only that the checked-in automated tests pass in
+the configured CI environment. It does not establish production security,
+independent validator operation, cryptographic implementation correctness,
+or resistance to unknown attacks.
+
+**Required:** obtain a qualified external review with a written scope, findings,
+severity ratings, remediation verification, and a public summary that does not
+disclose exploitable details.
+
+## Safe verification plan
+
+1. Keep all listeners loopback-only.
+2. Run unit, integration, property-based, fuzz, and dependency checks in CI.
+3. Add malformed-frame, slow-peer, oversized-message, duplicate-vote,
+   equivocation, stale-certificate, restart, disk-full, and concurrent-write
+   tests.
+4. Run multi-process tests on isolated test machines with no real funds.
+5. Commission an independent security review before public ingress.
+6. Reassess every finding and obtain explicit release approval.
+
+## Release gate
+
+**Current result: NOT READY.** No public listener, public testnet, or mainnet
+launch is approved by this review. No claim of external audit or certification
+is made.
