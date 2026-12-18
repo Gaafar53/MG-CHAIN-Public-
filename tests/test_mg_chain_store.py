@@ -36,13 +36,13 @@ class CandidateStoreTests(unittest.TestCase):
             "transactions": [],
         }
         self.block["block_hash"] = _block_hash_fields(self.block)
-        votes = [
+        self.votes = [
             sign_vote(k, height=1, round_number=0,
                       block_hash=self.block["block_hash"], parent_hash=self.parent)
             for k in keys[:3]
         ]
         self.candidate = validate_and_stage_block(
-            self.block, votes, self.validators, self.state,
+            self.block, self.votes, self.validators, self.state,
             expected_height=1, expected_parent_hash=self.parent, round_number=0,
         )
 
@@ -89,6 +89,42 @@ class CandidateStoreTests(unittest.TestCase):
         self.store.save_candidate(self.block, self.candidate)
         self.assertTrue(self.store.integrity_check()["ok"])
         self.assertEqual(len(self.store.list_candidates()), 1)
+
+
+    def test_recovered_candidate_revalidates_signatures_and_state(self):
+        self.store.save_candidate(self.block, self.candidate)
+        result = self.store.verify_recovered_candidate(
+            self.block["block_hash"], self.validators, self.state,
+            expected_parent_hash=self.parent, round_number=0,
+        )
+        self.assertTrue(result["valid"])
+        self.assertTrue(result["signature_quorum_verified"])
+        self.assertTrue(result["state_reexecution_verified"])
+        self.assertFalse(result["committed"])
+        self.assertFalse(result["finalized"])
+
+    def test_recovery_rejects_wrong_parent_state(self):
+        self.store.save_candidate(self.block, self.candidate)
+        wrong_parent = {
+            "accounts": {
+                "mg1-alice": {"balance": 800, "nonce": 0},
+                "mg1-bob": {"balance": 200, "nonce": 0},
+            },
+            "total_supply": 1000,
+        }
+        with self.assertRaisesRegex(CandidateStoreError, "re-executed"):
+            self.store.verify_recovered_candidate(
+                self.block["block_hash"], self.validators, wrong_parent,
+                expected_parent_hash=self.parent, round_number=0,
+            )
+
+    def test_recovery_rejects_wrong_parent_hash(self):
+        self.store.save_candidate(self.block, self.candidate)
+        with self.assertRaisesRegex(CandidateStoreError, "revalidation"):
+            self.store.verify_recovered_candidate(
+                self.block["block_hash"], self.validators, self.state,
+                expected_parent_hash="d" * 64, round_number=0,
+            )
 
 
 if __name__ == "__main__":
