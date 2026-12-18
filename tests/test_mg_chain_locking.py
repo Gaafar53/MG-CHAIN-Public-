@@ -33,7 +33,7 @@ class LockStateStoreTests(unittest.TestCase):
         votes = []
         for i, key in enumerate(keys):
             journal = PhaseVoteJournal(
-                str(Path(self.temp.name) / f"v-{height}-{round_number}-{block[0]}-{i}.sqlite"))
+                str(Path(self.temp.name) / f"v-{height}-{round_number}-{block[0]}-{parent[0]}-{i}.sqlite"))
             votes.append(journal.sign_once(
                 key, height=height, round_number=round_number, phase="PREVOTE",
                 block_hash=block, parent_hash=parent))
