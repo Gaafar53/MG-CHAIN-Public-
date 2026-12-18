@@ -32,9 +32,9 @@ This is a protocol-v2 candidate module only. It is deliberately not connected to
 1. Freeze a versioned transaction and state schema.
 2. Define canonical JSON bytes for numeric strings.
 3. Publish golden transaction-ID, block-hash, and state-root vectors.
-4. Verify identical outputs in at least two independent language implementations.
+4. Verify the published [v2 golden hash vectors](V2_GOLDEN_VECTORS.md) in at least two independent language implementations.
 5. Define genesis migration and replay behavior before any live network uses the new format.
 
 ## Current status
 
-The existing v1 state engine remains limited to safe integers and is not suitable for representing the configured 18-decimal MG asset in base units. The v2 module is an isolated candidate implementation and is not wired into the v1 pipeline, candidate store, validator vote format, genesis, or peer synchronization. No cross-language golden vectors, migration, canonical commit, or finality exist yet. These additions are not evidence of a transferable token, public testnet, or mainnet.
+The existing v1 state engine remains limited to safe integers and is not suitable for representing the configured 18-decimal MG asset in base units. The v2 module is an isolated candidate implementation and is not wired into the v1 pipeline, candidate store, validator vote format, genesis, or peer synchronization. Python golden vectors for transaction IDs, block hashes, and state roots are published, but no second-language implementation has reproduced them yet. No migration, canonical commit, or finality exists. These additions are not evidence of a transferable token, public testnet, or mainnet.
