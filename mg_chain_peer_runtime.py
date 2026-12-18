@@ -61,9 +61,9 @@ class PeerNodeRuntime:
         return self._active
 
     async def start(self, host="127.0.0.1", port=0):
+        host = _loopback_address(host)
         if self._server is not None:
             raise PeerRuntimeError("Peer runtime is already started")
-        host = _loopback_address(host)
         if type(port) is not int or not 0 <= port <= 65535:
             raise PeerRuntimeError("port must be an integer from 0 to 65535")
         self._closed = False
