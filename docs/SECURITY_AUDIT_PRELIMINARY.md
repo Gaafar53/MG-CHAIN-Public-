@@ -55,10 +55,20 @@ Verification evidence:
   previously found advisories in 46.0.7, so the minimum version was raised
   rather than suppressing findings.
 
+**Compatibility evidence added 2026-12-19:** fixed P-256 SEC1 private PEM,
+SPKI public DER, and ASN.1 DER signature fixtures now exercise the historical
+encoding boundary. Tests verify that the legacy PEM private key corresponds
+to the expected public key and can sign data accepted by that public key.
+Scalar-boundary tests reject zero and out-of-range private values. The
+latest CI run (50413135236) passed 195 Python tests and Node V2 golden vectors;
+the security run (50413135455) passed dependency audit and Bandit.
+
 **Residual risk:** these CI results do not constitute an independent
 cryptographic review or prove constant-time behavior across every platform and
-OpenSSL build. Legacy PEM/public-DER compatibility and stored-signature
-cross-version verification still require explicit fixtures and review.
+OpenSSL build. The fixtures are fixed compatibility fixtures, not production
+wallet backups or a complete archive of signatures created by historic nodes.
+Stored-signature cross-version verification on real, safely redacted legacy
+records and independent review remain release gates.
 Do not describe the cryptographic migration as externally audited or certified.
 
 ### P0 — No production consensus commit/finality protocol
