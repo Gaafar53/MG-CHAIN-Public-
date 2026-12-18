@@ -71,6 +71,71 @@ The implementation must preserve these invariants:
 
 The precise lock/unlock proof rules and round-transition conditions remain unimplemented and require design review. The PRECOMMIT certificate verifier checks signature quorum and common target only; it is not a substitute for those rules and does not finalize a block.
 
+## 6A. Proposed locking and round-change rules (design; not implemented)
+
+This section is a protocol design constraint, not executable consensus behavior.
+It must be reviewed and translated into an independently tested state machine
+before validators are allowed to sign production votes.
+
+### Lock state
+
+For each height, a validator persists:
+- locked block hash and parent hash, or no lock;
+- locked round, or none;
+- the highest round for which it has accepted a valid proposal;
+- verified prevote/precommit evidence needed to justify state transitions.
+
+A lock is created only after the validator verifies a quorum of matching
+non-nil PREVOTE messages for one exact (chain, height, round, block, parent)
+target. Merely seeing a proposal, one vote, or a PRECOMMIT message is not
+sufficient.
+
+### Unlock rule
+
+A validator that is locked on block A at round R must not prevote a conflicting
+block B merely because a new round begins. It may consider B only when the
+new proposal carries a verifiable higher-round proof: a quorum of matching
+PREVOTE messages for B at a round R2 greater than R, for the same height and
+parent, with each signer authenticated against the validator set anchored for
+that height.
+
+The validator verifies the complete proof before changing its lock or signing
+a vote for B. The proof's round, target, validator identities, signatures,
+and quorum must all match. Missing, malformed, stale, duplicate, or conflicting
+proof entries cause rejection. A timeout or round-change message alone never
+unlocks a validator.
+
+If no qualifying higher-round proof exists, the validator retains its lock and
+must not sign a conflicting PREVOTE or PRECOMMIT. This conservative rule can
+reduce liveness; safety takes priority until a fully reviewed protocol defines
+all nil-vote and valid-round transitions.
+
+### Round-change evidence
+
+A round-change message must be signed and bind the network, chain ID, protocol
+version, height, destination round, validator identity, and the sender's
+reported lock (block hash, parent hash, lock round, or an explicit no-lock
+value). Any attached higher-round prevote proof must be independently verified.
+A quorum of round-change messages may justify attempting a new proposal, but
+does not itself prove that a conflicting block is safe to vote for.
+
+### Required safety tests before implementation
+
+- locked validator rejects a conflicting proposal without a higher-round proof;
+- valid higher-round proof permits only the specifically proven target;
+- proof with wrong height, parent, round, phase, or chain is rejected;
+- duplicate validator evidence cannot inflate quorum;
+- invalid signatures and unknown validators are rejected;
+- stale or incomplete proofs do not unlock;
+- restart restores the exact lock and refuses conflicting votes;
+- concurrent requests cannot produce conflicting signatures;
+- timeout/round-change without proof never clears a lock;
+- partitioned validators cannot finalize without a matching quorum.
+
+No implementation may claim full BFT safety or liveness until these rules,
+nil-vote handling, timeout semantics, proposer behavior, and crash-safe state
+transitions are implemented and reviewed together.
+
 ## 7. Persistent anti-equivocation
 
 Before broadcasting a signed vote, a validator must durably record the vote intent and the exact signing target in protected local storage. On restart, it must refuse to sign a conflicting vote for the same height/round/phase.
