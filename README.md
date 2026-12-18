@@ -74,6 +74,7 @@ A local test or certificate-verification result does not establish public-networ
 - [Experimental sequential block batch verification](mg_chain_sync.py)
 - [Block batch verification tests](tests/test_mg_chain_sync.py)
 - [Block batch verification design and limitations](docs/BLOCK_SYNC.md)
+- [Authenticated peer block-batch transport](docs/PEER_BLOCK_SYNC.md)
 
 The identity utility creates or loads a local P-256 node identity, restricts the private-key file to owner-only permissions, and prints only the public peer ID and public key. The certificate verifier checks signatures and a quorum count for a supplied validator set. The block-envelope validator checks deterministic structure and hash/linkage only. The state engine applies a restricted set of in-memory transfer rules and checks supply conservation, but does not persist balances or commit blocks. The pipeline returns a candidate state only; the SQLite journal can persist that candidate for recovery but does not commit it or advance a canonical chain tip. These components do not create a live validator network, establish consensus finality, or make the network public.
 
