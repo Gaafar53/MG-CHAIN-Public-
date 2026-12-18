@@ -75,6 +75,18 @@ class NativeCryptoBackendTests(unittest.TestCase):
             VerifyingKey.from_der(expected_public_der).to_der(),
             expected_public_der,
         )
+        public = key.get_verifying_key()
+        signature = key.sign(
+            b"legacy PEM private key consistency",
+            hashfunc=hashlib.sha256,
+            sigencode=util.sigencode_der,
+        )
+        self.assertTrue(public.verify(
+            signature,
+            b"legacy PEM private key consistency",
+            hashfunc=hashlib.sha256,
+            sigdecode=util.sigdecode_der,
+        ))
 
     def test_fixed_der_signature_compatibility_fixture(self):
         import base64
@@ -92,6 +104,12 @@ class NativeCryptoBackendTests(unittest.TestCase):
             hashfunc=hashlib.sha256,
             sigdecode=util.sigdecode_der,
         ))
+
+    def test_rejects_zero_and_out_of_range_private_scalars(self):
+        with self.assertRaises(CryptoBackendError):
+            SigningKey.from_string(b"\\x00" * 32)
+        with self.assertRaises(CryptoBackendError):
+            SigningKey.from_string(b"\\xff" * 32)
 
     def test_rejects_non_p256_public_key(self):
         key = ec.generate_private_key(ec.SECP256K1())
