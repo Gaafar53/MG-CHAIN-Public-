@@ -58,14 +58,20 @@ The current `PeerNodeRuntime` intentionally accepts only literal loopback addres
 
 Mainnet is a separate release decision. Require external protocol/security audits, documented governance and upgrade controls, independent validator operators, recovery drills, and a public launch checklist. Do not represent testnet tokens as redeemable or transferable value.
 
+## Numeric encoding work started
+
+A standalone `mg_chain_numeric.py` module and unit tests now define a protocol-v2 candidate using canonical unsigned decimal strings for uint256 values and an 18-decimal MG amount parser. See [NUMERIC_ENCODING.md](NUMERIC_ENCODING.md). This helper is not yet integrated into the v1 transaction IDs, block hashes, state roots, or state engine. The existing v1 limitation remains until a versioned migration and cross-language vectors are complete.
+
 ## Immediate next engineering tasks
 
 1. Keep the current loopback service private.
-2. Resolve and test the 18-decimal numeric representation ([Issue #3](https://github.com/Gaafar53/MG-CHAIN-Public-/issues/3)).
-3. Specify canonical genesis and state-root formats only after the numeric encoding is fixed.
-4. Write the transport threat model and TLS peer-identity design.
-5. Implement secure transport behind a new runtime interface with tests; do not weaken the existing loopback guard.
-6. Only then plan a multi-host test deployment.
+2. Review and run the new numeric helper tests in CI and on the Termux environment.
+3. Integrate numeric v2 through an explicitly versioned transaction/state schema without changing v1 hashes.
+4. Publish golden transaction-ID, block-hash, and state-root vectors and verify them in a second language.
+5. Specify canonical genesis and state-root formats only after numeric encoding is fixed.
+6. Write the transport threat model and TLS peer-identity design.
+7. Implement secure transport behind a new runtime interface with tests; do not weaken the existing loopback guard.
+8. Only then plan a multi-host test deployment.
 
 ## Current verified limitations
 
