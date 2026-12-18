@@ -10,6 +10,7 @@ from mg_chain_tls_peer_transport import (
     TLSPeerTransportError,
     open_tls_peer_connection,
     ping_tls_peer,
+    request_tls_block_batch,
     start_tls_peer_server,
 )
 from mg_chain_tls_transport import create_client_context, create_server_context
@@ -147,6 +148,9 @@ class TLSPeerAdapterTests(unittest.TestCase):
                 signing_key=server_key,
                 trusted_peers={client_id: client_signing_key.get_verifying_key().to_der()},
                 replay_guard=ReplayGuard(str(Path(self.tmp.name) / "replay.sqlite")),
+                sync_provider=lambda start, limit: [
+                    {"block": {"height": start}, "votes": [], "round": 0}
+                ][:limit],
             )
             server = await start_tls_peer_server(
                 runtime, ssl_context=server_context,
@@ -165,6 +169,23 @@ class TLSPeerAdapterTests(unittest.TestCase):
                 self.assertTrue(result["authenticated"])
                 self.assertEqual(result["server_peer_id"], server_id)
                 self.assertEqual(result["ping"], "PONG")
+
+                sync_result = await request_tls_block_batch(
+                    "127.0.0.1", port,
+                    signing_key=client_signing_key,
+                    trusted_servers={server_id: server_key.get_verifying_key().to_der()},
+                    ssl_context=client_context,
+                    server_hostname="localhost",
+                    trusted_server_fingerprints=server_pins,
+                    from_height=7,
+                    max_blocks=2,
+                )
+                self.assertTrue(sync_result["authenticated"])
+                self.assertEqual(sync_result["transport"], "TLS1.3_LOOPBACK_ONLY")
+                self.assertEqual(sync_result["entries"][0]["block"]["height"], 7)
+                self.assertFalse(sync_result["validated"])
+                self.assertFalse(sync_result["committed"])
+                self.assertFalse(sync_result["finalized"])
 
                 wrong_server_pins = {
                     hashlib.sha256(server_der).hexdigest(): "mgp1-" + ("c" * 64)
