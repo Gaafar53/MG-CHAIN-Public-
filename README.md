@@ -28,7 +28,7 @@ The private development workspace has included work on:
 - Android-oriented client and local state integration.
 - Local validator coordination experiments.
 
-Only components that have been reviewed for secrets, licensing, and safe publication will be added to this public repository. This repository may initially contain documentation before source code is released.
+Selected source code is now being published incrementally after a limited file-level review. The first released component is a standalone Python peer-identity utility; the full private development repository and its Git history have not been published or certified as secret-free.
 
 ## Known limitations
 
@@ -43,6 +43,24 @@ The current prototype must not be treated as a production blockchain. Important 
 
 A local test or certificate-verification result does not establish public-network consensus or finality.
 
+
+## Published source code
+
+- [Peer identity utility](mg_peer_identity.py)
+- [Peer identity tests](tests/test_mg_peer_identity.py)
+- [Python dependencies](requirements.txt)
+
+The utility creates or loads a local P-256 node identity, restricts the private-key file to owner-only permissions, and prints only the public peer ID and public key. It does not create validators, establish consensus, or make the network public.
+
+Run locally with Python 3.10+:
+
+```bash
+python -m pip install -r requirements.txt
+python mg_peer_identity.py
+python -m unittest discover -s tests -v
+```
+
+Keep the generated `.mg_chain_node_identity.pem` private. It is excluded by `.gitignore`; never upload it or share its contents.
 
 ## Project documentation
 
