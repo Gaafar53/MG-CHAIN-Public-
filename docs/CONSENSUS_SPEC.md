@@ -34,7 +34,7 @@ For each height, validators progress through rounds. Each round has a determinis
 
 A nil vote advances protocol progress without selecting a block. Timeouts and round changes must be specified so a stalled proposer does not permanently halt progress.
 
-These phase names describe a proposed design, not current MG-CHAIN behavior.
+The phase-vote journal, local PREVOTE quorum gate, and PRECOMMIT certificate verifier exist as experimental single-process foundations. They do not provide network-wide message collection or formal lock/unlock behavior.
 
 ## 4. Vote message and signing domain
 
@@ -49,7 +49,7 @@ The future signed vote must bind, at minimum:
 - validator identity;
 - a domain separator unique to MG-CHAIN consensus.
 
-Encoding must be canonical, bounded, deterministic, and unambiguous. Signatures from one phase, chain, height, round, or protocol version must not be replayable in another. The current vote payload does not yet bind a phase or protocol version; this requires a versioned format and migration plan.
+Encoding must be canonical, bounded, deterministic, and unambiguous. Signatures from one phase, chain, height, round, or protocol version must not be replayable in another. The experimental phase-vote payload now binds network, chain ID, protocol version, height, round, phase, block hash, parent hash, validator identity, and a domain separator. A separate verifier can validate a same-target PRECOMMIT quorum without treating it as a finalized block.
 
 ## 5. Proposer selection
 
@@ -69,7 +69,7 @@ The implementation must preserve these invariants:
 - The canonical tip and state root advance atomically, exactly once, after finalization evidence is verified.
 - Duplicate, delayed, reordered, malformed, and replayed messages must not violate these invariants.
 
-The precise lock/unlock proof rules and round-transition conditions are a required design review item. No implementation may substitute an informal “two-thirds signatures” check for them.
+The precise lock/unlock proof rules and round-transition conditions remain unimplemented and require design review. The PRECOMMIT certificate verifier checks signature quorum and common target only; it is not a substitute for those rules and does not finalize a block.
 
 ## 7. Persistent anti-equivocation
 
