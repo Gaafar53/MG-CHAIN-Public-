@@ -10,6 +10,7 @@ on:
       - "mg_chain_pipeline.py"
       - "mg_chain_store.py"
       - "mg_chain_consensus.py"
+      - "mg_chain_consensus_votes.py"
       - "tests/**"
       - "requirements.txt"
       - ".github/workflows/python-tests.yml"
