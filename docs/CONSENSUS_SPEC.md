@@ -55,7 +55,7 @@ Encoding must be canonical, bounded, deterministic, and unambiguous. Signatures 
 
 Version one should use deterministic round-robin proposer selection over the fixed, canonically ordered validator set. Every honest validator must derive the same proposer for a given height and round. Weighted selection is deferred.
 
-The exact ordering rule, handling of missing validators, and overflow-safe height/round arithmetic must be specified and tested before implementation.
+The version-one foundation module now orders validator IDs lexicographically and selects index ((height - 1) + round) modulo N. Height must be a positive integer and round a non-negative integer. This is deterministic proposer scheduling only; it does not establish proposal validity or consensus. Handling of missing proposers and protocol-level round changes remains unimplemented and must be specified and tested.
 
 ## 6. Safety and locking requirements
 
@@ -141,4 +141,4 @@ This specification is ready for implementation planning only when the locking ru
 
 The implementation is not complete until the protocol passes the multi-process fault-injection test plan, canonical commits are atomic and recoverable, and independent operators can run validators.
 
-**Current status: SPEC ONLY. Consensus phases, proposer selection, locking, round changes, anti-equivocation, P2P networking, and finality are not implemented by this document. MG-CHAIN is not hereby declared a production network or public mainnet.**
+**Current status: PARTIAL FOUNDATIONS ONLY.** The repository contains a fixed-validator-set validator and deterministic round-robin proposer-selection helper in mg_chain_consensus.py. Consensus phases, signed phase-specific votes, locking/unlocking proofs, round changes, anti-equivocation, P2P networking, canonical commits, and finality are not implemented. The helper is not a consensus protocol. MG-CHAIN is not hereby declared a production network or public mainnet.
