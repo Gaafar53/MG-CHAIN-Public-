@@ -12,7 +12,7 @@ from ecdsa import BadSignatureError, NIST256p, SigningKey, VerifyingKey, util
 
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
-VOTE_DOMAIN = b"MG-CHAIN-CONSENSUS-VOTE-v1\\x00"
+VOTE_DOMAIN = b"MG-CHAIN-CONSENSUS-VOTE-v1\x00"
 VOTE_FIELDS = {
     "network", "chain_id", "height", "round", "block_hash",
     "parent_hash", "validator_id", "signature",
