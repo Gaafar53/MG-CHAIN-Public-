@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "mg_peer_identity.py"
+      - "mg_chain_certificate.py"
       - "tests/**"
       - "requirements.txt"
       - ".github/workflows/python-tests.yml"
@@ -15,7 +16,7 @@ on:
       - ".github/workflows/python-tests.yml"
 
 jobs:
-  peer-identity-tests:
+  python-unit-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
