@@ -205,3 +205,76 @@ class PhaseVoteJournal:
             raise
         finally:
             db.close()
+
+
+class PrecommitGate:
+    """Collect a PREVOTE quorum before allowing the local PRECOMMIT signature.
+
+    This is a single-process phase gate, not a full network consensus engine.
+    It uses a fixed validator set and conservative no-unlock rule.
+    """
+
+    def __init__(self, validator_set, journal, *, height, round_number,
+                 block_hash, parent_hash):
+        from mg_chain_consensus import ValidatorSet
+        if not isinstance(validator_set, ValidatorSet):
+            raise PhaseVoteError("A validated fixed validator set is required")
+        _validate_target(height=height, round_number=round_number,
+                         phase="PREVOTE", block_hash=block_hash,
+                         parent_hash=parent_hash)
+        self.validator_set = validator_set
+        self.journal = journal
+        self.height = height
+        self.round_number = round_number
+        self.block_hash = block_hash
+        self.parent_hash = parent_hash
+        self._prevotes = {}
+
+    def add_prevote(self, vote):
+        """Accept one valid PREVOTE for this exact height/round/block target."""
+        if not isinstance(vote, dict) or vote.get("phase") != "PREVOTE":
+            raise PhaseVoteError("Only PREVOTE messages are accepted")
+        identity = vote.get("validator_id")
+        try:
+            public_key = self.validator_set.public_key(identity)
+        except Exception as error:
+            raise PhaseVoteError("PREVOTE from an unconfigured validator") from error
+        verify_phase_vote(vote, public_key)
+        if (vote["height"] != self.height
+                or vote["round"] != self.round_number
+                or vote["block_hash"] != self.block_hash
+                or vote["parent_hash"] != self.parent_hash):
+            raise PhaseVoteError("PREVOTE does not match the active round target")
+        existing = self._prevotes.get(identity)
+        if existing is not None and existing != vote:
+            raise PhaseVoteError("Conflicting PREVOTE from validator")
+        self._prevotes[identity] = vote
+        return {
+            "accepted": True,
+            "prevote_count": len(self._prevotes),
+            "quorum_required": self.validator_set.quorum,
+            "prevote_quorum": len(self._prevotes) >= self.validator_set.quorum,
+            "precommit_allowed": len(self._prevotes) >= self.validator_set.quorum,
+        }
+
+    def make_precommit(self, signing_key):
+        """Sign PRECOMMIT only after quorum and the local matching PREVOTE."""
+        identity = _identity(signing_key)
+        try:
+            self.validator_set.public_key(identity)
+        except Exception as error:
+            raise PhaseVoteError("Local signer is not in the validator set") from error
+        if len(self._prevotes) < self.validator_set.quorum:
+            raise PhaseVoteError("PREVOTE quorum not reached; PRECOMMIT refused")
+        if identity not in self._prevotes:
+            raise PhaseVoteError("Local validator must PREVOTE this target before PRECOMMIT")
+        return self.journal.sign_once(
+            signing_key, height=self.height, round_number=self.round_number,
+            phase="PRECOMMIT", block_hash=self.block_hash,
+            parent_hash=self.parent_hash,
+        )
+
+    @property
+    def prevote_count(self):
+        return len(self._prevotes)
+
