@@ -79,6 +79,8 @@ A local test or certificate-verification result does not establish public-networ
 - [Multi-process smoke test](tests/test_mg_chain_multinode_smoke.py)
 - [Signed v2 bootstrap peer records](mg_chain_peer_discovery_v2.py)
 - [Bootstrap peer-record tests](tests/test_mg_chain_peer_discovery_v2.py)
+- [Operator-controlled v2 peer registry](mg_chain_peer_registry_v2.py)
+- [Peer-registry tests](tests/test_mg_chain_peer_registry_v2.py)
 - [Durable candidate journal](mg_chain_store.py)
 - [Candidate storage tests](tests/test_mg_chain_store.py)
 - [Candidate storage design and limitations](docs/CANDIDATE_STORAGE.md)
