@@ -149,6 +149,25 @@ class RoundChangeLockEvidenceTests(unittest.TestCase):
                 lock_proofs_by_validator={self.ids[0]: proof},
             )
 
+    def test_lock_proof_votes_are_bound_to_network_chain_and_protocol(self):
+        lock = {"round": 1, "block_hash": self.a, "parent_hash": self.parent}
+        messages = self._messages([lock, None, None])
+        for field, wrong_value in (
+            ("network", "OTHER-NETWORK"),
+            ("chain_id", 999999),
+            ("protocol_version", 999),
+        ):
+            with self.subTest(field=field):
+                proof = self._proof(self.a, 1)
+                proof["prevotes"][0][field] = wrong_value
+                with self.assertRaisesRegex(
+                    RoundChangeLockEvidenceError, "Invalid lock proof"
+                ):
+                    verify_round_change_lock_evidence(
+                        messages, self.validators, height=21, new_round=4,
+                        lock_proofs_by_validator={self.ids[0]: proof},
+                    )
+
     def test_round_change_quorum_still_required(self):
         lock = {"round": 1, "block_hash": self.a, "parent_hash": self.parent}
         messages = self._messages([lock, None, None])[:2]
