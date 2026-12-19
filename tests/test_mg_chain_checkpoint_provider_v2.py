@@ -3,6 +3,7 @@ import unittest
 
 from mg_chain_checkpoint_record_v2 import (
     V2CheckpointRecordError,
+    canonical_checkpoint_record_bytes_v2,
     checkpoint_record_hash_v2,
 )
 from mg_chain_checkpoint_provider_v2 import (
