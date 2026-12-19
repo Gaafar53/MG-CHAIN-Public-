@@ -156,6 +156,20 @@ class SQLiteWitnessJournalTests(unittest.TestCase):
         with self.assertRaisesRegex(V2WitnessJournalError, "signature verification failed"):
             self.journal.read_journal_authenticated()
 
+    def test_append_refuses_to_extend_a_tampered_journal(self):
+        self.bootstrap()
+        connection = sqlite3.connect(self.db_path)
+        try:
+            connection.execute(
+                "UPDATE witness_journal_v2 SET signature_hex = ?",
+                ("0" * 128,),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        with self.assertRaisesRegex(V2WitnessJournalError, "signature verification failed"):
+            self.append_successor()
+
     def test_tampered_entry_hash_is_rejected(self):
         self.bootstrap()
         connection = sqlite3.connect(self.db_path)
