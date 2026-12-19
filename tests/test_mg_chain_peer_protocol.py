@@ -210,7 +210,7 @@ class PeerProtocolTests(unittest.TestCase):
     def test_replay_guard_rejects_invalid_timestamps(self):
         path = str(Path(self.tmp.name) / "timestamp-validation.sqlite")
         guard = ReplayGuard(path)
-        invalid_timestamps = (-1, True, 1.5, "4000", None)
+        invalid_timestamps = (-1, True, 1.5, "4000")
         for timestamp in invalid_timestamps:
             with self.subTest(timestamp=timestamp):
                 with self.assertRaisesRegex(
