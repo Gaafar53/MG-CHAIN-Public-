@@ -266,7 +266,7 @@ class V2SQLiteGovernedPolicyStore:
                     "FROM governed_policy_history ORDER BY policy_sequence"
                 ).fetchall()
                 local_head = connection.execute(
-                    "SELECT policy_sequence, record_hash FROM governed_policy_head "
+                    "SELECT policy_sequence, record_hash, current_policy FROM governed_policy_head "
                     "WHERE singleton=1"
                 ).fetchone()
                 if not rows or local_head is None:
