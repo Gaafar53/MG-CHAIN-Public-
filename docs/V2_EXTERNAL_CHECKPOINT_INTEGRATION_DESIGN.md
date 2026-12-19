@@ -144,3 +144,20 @@ The SQLite reference-backend tests also exercise two critical boundaries: concur
 This gate checks cross-witness consistency only. It does not write checkpoints, coordinate multi-provider compare-and-append, prove that witness services have independent administration, or establish monotonic storage. If all witnesses can be rolled back together, or if their authentication keys/trust roots are compromised together, an older record may still be accepted. The result explicitly reports `independent_rollback_resistance_established: false` and `finalized: false`.
 
 Before using witnesses as an anti-rollback control, a separate protocol must define independently administered witness enrollment, key rotation, durable monotonic state, append authorization, multi-witness advancement/reconciliation after partial failures, and independent operational review. The current gate is a fail-closed consistency building block, not an operational security boundary.
+
+
+## Multi-witness advancement and partial-write reconciliation
+
+`mg_chain_checkpoint_witness_advancement_v2.py` adds a sequential coordinator for already-authenticated witness adapters. Before any write, it requires at least two witnesses, verifies that every witness exposes authenticated read and compare-and-append operations, and confirms that all current tips equal the same expected canonical record. The candidate must be the bootstrap record for an empty set or the exact next sequence and next block height linked to the current record.
+
+The coordinator then attempts compare-and-append in order and stops at the first conflict, invalid response, or ambiguous exception. It does not roll back witnesses that already accepted the candidate and does not automatically retry against a newly observed tip. It performs authenticated read-back reconciliation and reports one of:
+
+- `COMPLETE`: every witness currently exposes the exact candidate;
+- `NOT_ADVANCED`: every witness remains at the expected prior record;
+- `PARTIAL`: some witnesses expose the candidate and others remain at the prior record;
+- `CONFLICT`: at least one witness exposes a different record;
+- `UNKNOWN`: at least one witness cannot be read or authenticated.
+
+A successful coordinator result means only that all configured adapters confirmed the same candidate at read-back. It is not a distributed atomic transaction, consensus quorum, proof of independent administration, monotonic-storage guarantee, or finality. If a witness has advanced beyond the candidate, a latest-tip read cannot establish whether it previously accepted the candidate; this is conservatively classified as conflict. The module never reports `finalized` or independent rollback resistance as true.
+
+Tests use mutable in-memory fakes only. Production use still requires independently administered providers, authenticated monotonic history, audited append authorization, key lifecycle controls, and an independently reviewed recovery procedure.
