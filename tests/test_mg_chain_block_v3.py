@@ -81,7 +81,7 @@ class V3BlockExecutionBindingTests(unittest.TestCase):
                                         expected_parent_hash="a" * 64)
 
     def test_block_hash_domain_is_null_terminated_v3(self):
-        self.assertEqual(BLOCK_DOMAIN_V3, b"MG-CHAIN-BLOCK-v3\\x00")
+        self.assertEqual(BLOCK_DOMAIN_V3, b"MG-CHAIN-BLOCK-v3\x00")
 
 
 if __name__ == "__main__":
