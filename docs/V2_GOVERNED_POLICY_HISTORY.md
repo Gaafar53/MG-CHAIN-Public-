@@ -15,3 +15,10 @@ Policy sequence zero is a bootstrap trust decision and is intentionally outside 
 ## Trust limits
 
 This wrapper does not authenticate the governance policy or the external policy-head pin, prove that approvers are independent operators, provide key custody, prevent provider rollback, or establish consensus/finality. It does not wire itself into node startup or activate a public network. Results therefore retain `rollback_resistant=false` and `finalized=false`.
+
+
+## Pre-persistence update gate
+
+Use `validate_governed_witness_policy_update_v2` to validate one candidate successor before a caller persists or activates it. The function first verifies the existing history, its approvals, current policy, and independently supplied previous-head pin. It then requires the candidate to be exactly the next sequence and to extend that exact head. Finally, it verifies the complete appended history and the candidate's threshold approvals against the proposed policy.
+
+A successful result means only that the candidate is authorized for a subsequent persistence operation. The caller must persist the signed envelope, approval bundle, current policy, and new trusted head atomically in a storage design whose trust properties are independently established. This module performs no writes and does not activate the policy. If persistence is interrupted or the trust inputs are not independently protected, no rollback-resistance or finality guarantee follows.
