@@ -118,7 +118,8 @@ class V2SQLiteGovernedPolicyStore:
                     CREATE TABLE IF NOT EXISTS governed_policy_head (
                         singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
                         policy_sequence INTEGER NOT NULL,
-                        record_hash TEXT NOT NULL
+                        record_hash TEXT NOT NULL,
+                        current_policy BLOB NOT NULL
                     )
                 """)
                 connection.execute("""
@@ -180,18 +181,15 @@ class V2SQLiteGovernedPolicyStore:
                         expected_genesis_hash=self.expected_genesis_hash,
                     )
                     approvals = governance_approvals_by_sequence.get(sequence, [])
-                    if sequence == verified["policy_sequence"]:
-                        policy_snapshot = self._json_bytes(current_policy)
-                    else:
-                        policy_snapshot = None
                     connection.execute(
                         "INSERT INTO governed_policy_history VALUES (?, ?, ?, ?, ?)",
                         (sequence, record_hash, self._raw_bytes(envelope),
-                         self._json_bytes(list(approvals)), policy_snapshot),
+                         self._json_bytes(list(approvals)), None),
                     )
                 connection.execute(
-                    "INSERT INTO governed_policy_head VALUES (1, ?, ?)",
-                    (verified["policy_sequence"], verified["record_hash"]),
+                    "INSERT INTO governed_policy_head VALUES (1, ?, ?, ?)",
+                    (verified["policy_sequence"], verified["record_hash"],
+                     self._json_bytes(current_policy)),
                 )
                 connection.commit()
                 return {
@@ -228,8 +226,8 @@ class V2SQLiteGovernedPolicyStore:
                     "FROM governed_policy_history ORDER BY policy_sequence"
                 ).fetchall()
                 head = connection.execute(
-                    "SELECT policy_sequence, record_hash FROM governed_policy_head "
-                    "WHERE singleton=1"
+                    "SELECT policy_sequence, record_hash, current_policy "
+                    "FROM governed_policy_head WHERE singleton=1"
                 ).fetchone()
                 connection.commit()
             if not rows or head is None:
@@ -238,13 +236,10 @@ class V2SQLiteGovernedPolicyStore:
             approvals = {
                 row[0]: self._json_value(row[3]) for row in rows if row[0] > 0
             }
-            snapshots = [row[4] for row in rows if row[4] is not None]
-            if len(snapshots) != 1 or rows[-1][4] is None:
-                raise V2GovernedPolicyStoreError("Current policy snapshot is missing or misplaced")
             return {
                 "signed_history": history,
                 "governance_approvals_by_sequence": approvals,
-                "current_policy": self._json_value(rows[-1][4]),
+                "current_policy": self._json_value(head[2]),
                 "trusted_policy_head": {
                     "policy_sequence": head[0], "record_hash": head[1],
                 },
@@ -287,7 +282,7 @@ class V2SQLiteGovernedPolicyStore:
                 prior_approvals = {
                     row[0]: self._json_value(row[3]) for row in rows if row[0] > 0
                 }
-                current_policy = self._json_value(rows[-1][4])
+                current_policy = self._json_value(local_head[2])
                 try:
                     accepted = validate_governed_witness_policy_update_v2(
                         history, trusted_policy_head, current_policy,
@@ -309,13 +304,13 @@ class V2SQLiteGovernedPolicyStore:
                 connection.execute(
                     "INSERT INTO governed_policy_history VALUES (?, ?, ?, ?, ?)",
                     (sequence, record_hash, self._raw_bytes(candidate_signed_envelope),
-                     self._json_bytes(list(candidate_governance_approvals)),
-                     self._json_bytes(proposed_policy)),
+                     self._json_bytes(list(candidate_governance_approvals)), None),
                 )
                 changed = connection.execute(
-                    "UPDATE governed_policy_head SET policy_sequence=?, record_hash=? "
+                    "UPDATE governed_policy_head SET policy_sequence=?, record_hash=?, current_policy=? "
                     "WHERE singleton=1 AND policy_sequence=? AND record_hash=?",
-                    (sequence, record_hash, trusted_policy_head["policy_sequence"],
+                    (sequence, record_hash, self._json_bytes(proposed_policy),
+                     trusted_policy_head["policy_sequence"],
                      trusted_policy_head["record_hash"]),
                 ).rowcount
                 if changed != 1:
