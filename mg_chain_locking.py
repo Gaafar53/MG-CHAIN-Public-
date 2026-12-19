@@ -4,6 +4,7 @@ This module verifies PREVOTE quorum evidence before persisting a lock.
 It is not a complete BFT protocol: round-change messages, nil-vote rules,
 networking, commit, and finality are intentionally out of scope.
 """
+from contextlib import closing
 import json
 import sqlite3
 from pathlib import Path
@@ -26,7 +27,7 @@ class LockStateStore:
         self.path = str(Path(path))
         self.validator_set = validator_set
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""
@@ -48,7 +49,7 @@ class LockStateStore:
     def get_lock(self, height):
         if type(height) is not int or height < 1:
             raise LockStateError("Height must be a positive integer")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             row = db.execute(
                 "SELECT round, block_hash, parent_hash, proof_json FROM height_locks WHERE height=?",
                 (height,),
