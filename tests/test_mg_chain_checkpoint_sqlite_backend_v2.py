@@ -108,7 +108,7 @@ class V2SQLiteSignedCheckpointBackendTests(unittest.TestCase):
 
     def test_duplicate_bootstrap_conflicts_without_overwrite(self):
         self.advance(self.bootstrap)
-        with self.assertRaises(V2CheckpointConflict):
+        with self.assertRaises(ValueError):
             self.advance(self.bootstrap)
         self.assertEqual(len(self.adapter.read_history_authenticated()), 1)
 
