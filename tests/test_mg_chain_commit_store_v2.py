@@ -36,17 +36,27 @@ class V2CommitStoreTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+<<<<<<< HEAD
     def votes(self, phase, block=None, height=1, parent=None):
         block = self.block if block is None else block
         parent = self.parent if parent is None else parent
+=======
+    def votes(self, phase, round_number=0):
+>>>>>>> 604f5a5 (test(consensus-v2): sign higher-round commit evidence correctly)
         result = []
         for key in self.keys[:3]:
             identity = validator_id_v2(key.get_verifying_key().to_der())
             vote = {
                 "network": "MG-CHAIN", "chain_id": 7737005,
+<<<<<<< HEAD
                 "protocol_version": 2, "height": height, "round": 0,
                 "phase": phase, "block_hash": block["block_hash"],
                 "parent_hash": parent, "validator_id": identity,
+=======
+                "protocol_version": 2, "height": 1, "round": round_number,
+                "phase": phase, "block_hash": self.block["block_hash"],
+                "parent_hash": self.parent, "validator_id": identity,
+>>>>>>> 604f5a5 (test(consensus-v2): sign higher-round commit evidence correctly)
             }
             vote["signature"] = base64.b64encode(key.sign(
                 votes_v2._payload(vote), hashfunc=hashlib.sha256,
@@ -148,6 +158,24 @@ class V2CommitStoreTests(unittest.TestCase):
         self.assertEqual(self.store.get_tip()["height"], 2)
         recovered = self.store.get_block(2)
         self.assertEqual(recovered["state"], self.state)
+
+    def test_higher_round_commit_accepts_matching_locked_target_evidence(self):
+        evidence = {
+            "valid": True, "height": 1, "new_round": 1,
+            "highest_lock": {
+                "round": 0, "block_hash": self.block["block_hash"],
+                "parent_hash": self.parent,
+            },
+            "ambiguous": False, "unlocked": False,
+        }
+        result = self.store.commit_block_v2(
+            self.block, self.votes("PREVOTE", 1), self.votes("PRECOMMIT", 1),
+            self.validators, self.state, expected_height=1,
+            expected_parent_hash=self.parent, round_number=1,
+            round_change_evidence=evidence,
+        )
+        self.assertTrue(result["committed"])
+        self.assertFalse(result["finalized"])
 
 
 if __name__ == "__main__":
