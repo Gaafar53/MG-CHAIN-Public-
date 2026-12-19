@@ -122,6 +122,18 @@ class V2CommitStoreTests(unittest.TestCase):
         self.assertEqual(second["block_hash"], first["block_hash"])
         self.assertEqual(self.store.get_tip()["height"], 1)
 
+    def test_idempotent_retry_accepts_same_evidence_with_fresh_ecdsa_signatures(self):
+        self.commit()
+        retry = self.store.commit_block_v2(
+            self.block,
+            self.votes("PREVOTE"),
+            self.votes("PRECOMMIT"),
+            self.validators, self.state, expected_height=1,
+            expected_parent_hash=self.parent, round_number=0,
+        )
+        self.assertEqual(retry["block_hash"], self.block["block_hash"])
+        self.assertEqual(self.store.get_tip()["height"], 1)
+
     def test_idempotent_retry_rejects_different_valid_certificate_evidence(self):
         self.commit()
         with self.assertRaisesRegex(
