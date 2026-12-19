@@ -102,7 +102,6 @@ def make_handler(journal):
                 self._send(400, {"error": str(error)})
             except V2WitnessJournalError:
                 self._send(409, {"error": "witness append rejected"})
-        \
     return WitnessHandler
 
 
