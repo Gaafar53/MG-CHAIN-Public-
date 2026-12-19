@@ -115,7 +115,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
         with self.assertRaises(V2TrustedRecoveryError):
             self.verify()
 
-    def test_nonzero_round_is_rejected_without_persisted_round_change_proof(self):
+    def test_nonzero_round_commit_is_blocked_before_untrusted_persistence(self):
         evidence = {
             "valid": True, "height": 1, "new_round": 1,
             "highest_lock": {
@@ -124,14 +124,14 @@ class V2TrustedRecoveryTests(unittest.TestCase):
             },
             "ambiguous": False, "unlocked": False,
         }
-        self.store.commit_block_v2(
-            self.block, self.votes("PREVOTE", 1), self.votes("PRECOMMIT", 1),
-            self.validators, self.genesis, expected_height=1,
-            expected_parent_hash=self.genesis_hash, round_number=1,
-            round_change_evidence=evidence,
-        )
-        with self.assertRaisesRegex(V2TrustedRecoveryError, "Non-zero-round"):
-            self.verify()
+        with self.assertRaisesRegex(Exception, "Higher-round commits are disabled"):
+            self.store.commit_block_v2(
+                self.block, self.votes("PREVOTE", 1), self.votes("PRECOMMIT", 1),
+                self.validators, self.genesis, expected_height=1,
+                expected_parent_hash=self.genesis_hash, round_number=1,
+                round_change_evidence=evidence,
+            )
+        self.assertEqual(self.store.get_tip()["height"], 0)
 
 
 if __name__ == "__main__":
