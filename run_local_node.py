@@ -58,7 +58,7 @@ async def check_node(port, key_file=KEY_FILE):
     except (OSError, asyncio.TimeoutError, ValueError) as error:
         raise SystemExit(
             "Local node check failed. Start it first with: "
-            "python run_local_node.py\\n" + str(error))
+            "python run_local_node.py\n" + str(error))
     finally:
         if writer is not None:
             writer.close()
@@ -114,7 +114,7 @@ def main():
         try:
             asyncio.run(serve(args.port, args.key_file, args.replay_db))
         except KeyboardInterrupt:
-            print("\\nMG-CHAIN local node stopped.")
+            print("\nMG-CHAIN local node stopped.")
 
 
 if __name__ == "__main__":
