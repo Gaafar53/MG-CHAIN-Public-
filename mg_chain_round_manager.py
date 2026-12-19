@@ -3,6 +3,7 @@
 A verified round-change quorum advances the local round counter only.
 It never unlocks a validator, authorizes a proposal, or finalizes a block.
 """
+from contextlib import closing
 import json
 import sqlite3
 from pathlib import Path
@@ -27,7 +28,7 @@ class RoundManager:
         self.validator_set = validator_set
         self.lock_store = lock_store
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""
@@ -47,7 +48,7 @@ class RoundManager:
     def current_round(self, height):
         if type(height) is not int or height < 1:
             raise RoundManagerError("Height must be a positive integer")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             row = db.execute(
                 "SELECT current_round FROM round_state WHERE height=?",
                 (height,),
