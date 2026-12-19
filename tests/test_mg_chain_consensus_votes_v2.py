@@ -62,6 +62,25 @@ class V2PrevoteJournalTests(unittest.TestCase):
         )
         self.assertEqual(first, second)
 
+    def test_conflicting_vote_remains_refused_after_journal_restart(self):
+        first = self.journal.sign_prevote_once(
+            self.keys[0], height=31, round_number=2,
+            block_hash=self.block, parent_hash=self.parent,
+        )
+        restored = V2PrevoteJournal(self.path, self.public)
+        with self.assertRaisesRegex(V2VoteError, "Conflicting"):
+            restored.sign_prevote_once(
+                self.keys[0], height=31, round_number=2,
+                block_hash="c" * 64, parent_hash=self.parent,
+            )
+        self.assertEqual(
+            restored.sign_prevote_once(
+                self.keys[0], height=31, round_number=2,
+                block_hash=self.block, parent_hash=self.parent,
+            ),
+            first,
+        )
+
     def test_conflicting_vote_in_same_slot_is_refused(self):
         self.journal.sign_prevote_once(
             self.keys[0], height=4, round_number=1,
@@ -127,6 +146,22 @@ class V2PrevoteJournalTests(unittest.TestCase):
         self.assertEqual(lock["round"], 1)
         restored = V2PrevoteJournal(self.path, self.public)
         self.assertEqual(restored.get_lock(20), lock)
+
+    def test_restored_lock_still_refuses_conflicting_higher_round_proof(self):
+        proof = self._make_quorum(
+            height=32, round_number=0, block_hash=self.block,
+        )
+        self.journal.apply_prevote_quorum_lock(
+            proof, height=32, round_number=0,
+            block_hash=self.block, parent_hash=self.parent,
+        )
+        restored = V2PrevoteJournal(self.path, self.public)
+        with self.assertRaisesRegex(V2VoteError, "durable V2 height lock"):
+            restored.sign_prevote_once(
+                self.keys[0], height=32, round_number=1,
+                block_hash="c" * 64, parent_hash=self.parent,
+            )
+        self.assertEqual(restored.get_lock(32)["block_hash"], self.block)
 
     def test_durable_lock_refuses_conflicting_prevote_in_later_round(self):
         proof = self._make_quorum(
