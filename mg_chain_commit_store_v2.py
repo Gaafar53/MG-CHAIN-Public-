@@ -161,7 +161,10 @@ class V2CommitStore:
                 if existing is not None and existing[0] == block["block_hash"]:
                     if (bytes(existing[1]) != records[0]
                             or bytes(existing[2]) != records[1]
-                            or existing[3] != calculated_root):
+                            or existing[3] != calculated_root
+                            or bytes(existing[4]) != records[2]
+                            or bytes(existing[5]) != records[3]
+                            or bytes(existing[6]) != records[4]):
                         raise V2CommitStoreError(
                             "Stored block does not match the revalidated commit candidate"
                         )
