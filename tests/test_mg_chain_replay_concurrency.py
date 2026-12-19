@@ -39,7 +39,7 @@ def _consume_scoped_nonce(database_path, peer_id, nonce, ready_queue,
     guard = ReplayGuard(database_path)
     ready_queue.put(peer_id)
     if not start_event.wait(timeout=20):
-        result_queue.put((peer_id, "ERROR", "start barrier timed out"))
+        result_queue.put((peer_id, "ERROR:start barrier timed out"))
         return
 
     try:
