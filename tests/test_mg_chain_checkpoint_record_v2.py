@@ -3,6 +3,7 @@ import unittest
 from mg_chain_checkpoint_record_v2 import (
     V2CheckpointRecordError,
     checkpoint_record_hash_v2,
+    parse_checkpoint_record_json_v2,
     validate_checkpoint_record_v2,
     validate_checkpoint_successor_v2,
 )
@@ -89,6 +90,35 @@ class V2CheckpointRecordTests(unittest.TestCase):
             with self.subTest(record=changed):
                 with self.assertRaises(V2CheckpointRecordError):
                     self.validate(changed)
+
+    def test_parser_rejects_duplicate_keys(self):
+        raw = ('{"block_hash":null,"block_hash":null,"chain_id":7737005,'
+               '"genesis_hash":"' + self.genesis_hash + '","height":0,'
+               '"previous_record_hash":null,"schema_version":1,"sequence":0}')
+        with self.assertRaisesRegex(V2CheckpointRecordError, "duplicate key"):
+            parse_checkpoint_record_json_v2(
+                raw, expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            )
+
+    def test_parser_requires_canonical_json_encoding(self):
+        import json
+        noncanonical = json.dumps(self.bootstrap, indent=2)
+        with self.assertRaisesRegex(V2CheckpointRecordError, "not canonical"):
+            parse_checkpoint_record_json_v2(
+                noncanonical, expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            )
+        canonical = ('{"block_hash":null,"chain_id":7737005,"genesis_hash":"'
+                     + self.genesis_hash + '","height":0,"previous_record_hash":null,'
+                     '"schema_version":1,"sequence":0}')
+        self.assertEqual(
+            parse_checkpoint_record_json_v2(
+                canonical, expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            ),
+            self.bootstrap,
+        )
 
     def test_rejects_non_json_values(self):
         changed = dict(self.bootstrap)
