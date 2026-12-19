@@ -193,5 +193,33 @@ class PeerProtocolTests(unittest.TestCase):
                     )
 
 
+    def test_replay_guard_rejects_malformed_nonce_and_peer_id(self):
+        path = str(Path(self.tmp.name) / "input-validation.sqlite")
+        guard = ReplayGuard(path)
+        invalid_nonces = ("", "ab" * 31, "AB" * 32, "g0" * 32, None)
+        for nonce in invalid_nonces:
+            with self.subTest(nonce=nonce):
+                with self.assertRaisesRegex(
+                    PeerProtocolError, "client_nonce"
+                ):
+                    guard.consume(self.client_id, nonce, now=4000)
+
+        with self.assertRaisesRegex(PeerProtocolError, "Invalid peer ID"):
+            guard.consume("untrusted-format", "13" * 32, now=4000)
+
+    def test_replay_guard_rejects_invalid_timestamps(self):
+        path = str(Path(self.tmp.name) / "timestamp-validation.sqlite")
+        guard = ReplayGuard(path)
+        invalid_timestamps = (-1, True, 1.5, "4000")
+        for timestamp in invalid_timestamps:
+            with self.subTest(timestamp=timestamp):
+                with self.assertRaisesRegex(
+                    PeerProtocolError, "Invalid replay-guard timestamp"
+                ):
+                    guard.consume(
+                        self.client_id, "14" * 32, now=timestamp
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()
