@@ -190,7 +190,9 @@ def verify_witness_policy_change_approvals_v2(
         raise V2PolicyGovernanceError("Proposed policy record is invalid") from error
     sequence = proposed_record["policy_sequence"]
     previous_hash = proposed_record["previous_policy_record_hash"]
-    if sequence < 1 or previous_hash is None:
+    if sequence < 1:
+        raise V2PolicyGovernanceError("Policy changes require a positive policy sequence")
+    if previous_hash is None:
         raise V2PolicyGovernanceError("A policy update must extend an existing policy history")
     active_approvers, threshold = _validate_governance_policy(
         governance_policy, pinned_governance_public_keys,
