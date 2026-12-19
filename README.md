@@ -70,6 +70,8 @@ A local test or certificate-verification result does not establish public-networ
 - [Protocol-v2 phase-certificate verifier](mg_chain_finality_v2.py)
 - [Protocol-v2 phase-certificate tests](tests/test_mg_chain_finality_v2.py)
 - [Protocol-v2 canonical commit store](mg_chain_commit_store_v2.py)
+- [Trusted-input V2 recovery verifier](mg_chain_trusted_recovery_v2.py)
+- [Trusted recovery tests](tests/test_mg_chain_trusted_recovery_v2.py)
 - [Protocol-v2 commit-store tests](tests/test_mg_chain_commit_store_v2.py)
 - [Fail-closed public activation gate](mg_chain_activation.py)
 - [Activation gate tests](tests/test_mg_chain_activation.py)
