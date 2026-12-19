@@ -3,7 +3,6 @@ import unittest
 
 from mg_chain_checkpoint_record_v2 import (
     V2CheckpointRecordError,
-    canonical_checkpoint_record_bytes_v2,
     checkpoint_record_hash_v2,
 )
 from mg_chain_checkpoint_provider_v2 import (
@@ -54,6 +53,24 @@ class FakeProviderForContractTests:
             self.append_count += 1
             return True
 
+
+
+
+class ForcedConflictProvider:
+    """Simulates another writer winning after read and before compare-and-append."""
+
+    def __init__(self, current, competing_record):
+        self.current = current
+        self.competing_record = competing_record
+
+    def read_current_authenticated(self):
+        return self.current
+
+    def compare_and_append_authenticated(
+        self, *, expected_sequence, expected_record_hash, next_record_bytes,
+    ):
+        self.current = self.competing_record
+        return False
 
 class FailingProvider:
     def read_current_authenticated(self):
@@ -129,14 +146,20 @@ class V2CheckpointProviderContractTests(unittest.TestCase):
         self.assertEqual(self.provider.append_count, 1)
 
     def test_rejects_stale_compare_and_append(self):
-        self.advance(self.bootstrap)
-        stale = self.record(self.bootstrap, height=1, block_hash="b" * 64)
-        # Simulate another writer advancing provider state first.
+        current = canonical_checkpoint_record_bytes_v2(
+            self.bootstrap, expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
         winning = self.record(self.bootstrap, height=1, block_hash="c" * 64)
-        self.assertTrue(self.advance(winning)["provider_append_confirmed"])
+        competing = canonical_checkpoint_record_bytes_v2(
+            winning, expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        stale = self.record(self.bootstrap, height=1, block_hash="b" * 64)
+        provider = ForcedConflictProvider(current, competing)
         with self.assertRaises(V2CheckpointConflict):
-            self.advance(stale)
-        self.assertEqual(self.provider.append_count, 2)
+            self.advance(stale, provider=provider)
+        self.assertEqual(provider.current, competing)
 
     def test_provider_read_failure_fails_closed(self):
         with self.assertRaises(V2CheckpointProviderError):
