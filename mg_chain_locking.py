@@ -93,9 +93,9 @@ class LockStateStore:
                              block_hash, parent_hash):
         """Create or advance a lock from a verified matching PREVOTE quorum.
 
-        A conflicting target is accepted only with a strictly higher-round
-        quorum proof for the same height and parent. Round changes/timeouts
-        alone are not inputs to this API and cannot clear a lock.
+        A conflicting target is always rejected until a separately reviewed
+        safe round-change protocol authorizes it. A higher-round PREVOTE quorum
+        alone is not sufficient to replace an existing lock.
         """
         proof = self._verify_prevote_quorum(
             votes, height=height, round_number=round_number,
@@ -113,11 +113,13 @@ class LockStateStore:
                 old_round, old_hash, old_parent = row
                 if parent_hash != old_parent:
                     raise LockStateError("Parent mismatch cannot replace an existing height lock")
+                if block_hash != old_hash:
+                    raise LockStateError(
+                        "Conflicting target refused until a reviewed safe round-change protocol exists"
+                    )
                 if round_number < old_round:
                     raise LockStateError("Stale PREVOTE proof cannot change the lock")
-                if block_hash != old_hash and round_number <= old_round:
-                    raise LockStateError("Conflicting target requires a strictly higher-round proof")
-                if block_hash == old_hash and round_number == old_round:
+                if round_number == old_round:
                     db.execute("COMMIT")
                     return self.get_lock(height)
             db.execute("""
