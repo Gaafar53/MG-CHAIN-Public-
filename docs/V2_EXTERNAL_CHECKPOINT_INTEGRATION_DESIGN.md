@@ -123,3 +123,12 @@ A concrete backend implementing `read_history_signed()` must pass the adapter co
 - A backend outage, invalid signature, missing tip, unexpected initialized tip, or inconsistent snapshot must fail closed.
 
 These are interface conformance checks only. A malicious backend could still return a self-consistent truncated history with a matching old signed tip. Preventing that requires an independently protected monotonic anchor, append-only retention proof, and independent audit evidence outside the provider's rollback domain.
+
+
+## Local SQLite reference backend (development/test only)
+
+`mg_chain_checkpoint_sqlite_backend_v2.py` provides a file-backed SQLite reference backend for exercising the signed-envelope adapter end to end. The caller injects an already-created P-256 signing-key object; this module does not generate, serialize, or persist private keys. It stores signed checkpoint envelopes, uses SQLite `BEGIN IMMEDIATE` transactions for compare-and-append, enforces consecutive sequence/height progression, and exposes the complete ordered signed history. Database triggers reject ordinary SQL UPDATE and DELETE operations against checkpoint rows.
+
+This implementation is deliberately **not** an independent anti-rollback provider. The SQLite file, its triggers, and its signing process remain within the same local trust and restore domain. A party able to replace or restore the database file can remove both rows and triggers or restore an older internally consistent history. The signing key being held outside the database file does not by itself provide a monotonic counter or prove that the latest signed record was retained. The backend's local history verification therefore reports `rollback_resistant: false`.
+
+Use this backend only for local development, adapter integration tests, crash/reopen experiments, and interface conformance. Do not connect it as the production recovery trust anchor, do not describe it as anti-rollback protection, and do not use it to authorize public deployment or real-value transactions. A separately administered provider with independently protected monotonic history and audited retention guarantees remains unimplemented.
