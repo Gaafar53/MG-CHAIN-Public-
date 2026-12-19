@@ -63,7 +63,7 @@ class V3ValidatorTransitionJournal:
         return db
 
     @staticmethod
-    def _decode_next_keys(transition):
+    def decode_next_validator_public_keys(transition):
         import base64
         return {
             identity: base64.b64decode(encoded, validate=True)
@@ -114,7 +114,7 @@ class V3ValidatorTransitionJournal:
                 raise V3TransitionJournalError("Persisted transition failed cryptographic verification") from error
             if transition["activation_height"] <= last_activation_height:
                 raise V3TransitionJournalError("Transition activation heights must increase")
-            validators = self._decode_next_keys(transition)
+            validators = self.decode_next_validator_public_keys(transition)
             epoch = evidence["next_epoch"]
             set_hash = evidence["next_validator_set_hash"]
             last_activation_height = transition["activation_height"]
@@ -204,7 +204,7 @@ class V3ValidatorTransitionJournal:
             )
             validators = dict(trusted_initial_validator_public_keys)
             for row in rows:
-                validators = self._decode_next_keys(json.loads(row[3]))
+                validators = self.decode_next_validator_public_keys(json.loads(row[3]))
             try:
                 evidence = verify_validator_set_transition_v3(
                     transition, signatures, validators,
