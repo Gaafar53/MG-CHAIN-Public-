@@ -47,15 +47,15 @@ class V2TrustedRecoveryTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def votes(self, phase, round_number=0):
+    def votes_for(self, phase, block, height, parent_hash, round_number=0):
         result = []
         for key in self.keys[:3]:
             identity = validator_id_v2(key.get_verifying_key().to_der())
             vote = {
                 "network": "MG-CHAIN", "chain_id": 7737005,
-                "protocol_version": 2, "height": 1, "round": round_number,
-                "phase": phase, "block_hash": self.block["block_hash"],
-                "parent_hash": self.genesis_hash, "validator_id": identity,
+                "protocol_version": 2, "height": height, "round": round_number,
+                "phase": phase, "block_hash": block["block_hash"],
+                "parent_hash": parent_hash, "validator_id": identity,
             }
             vote["signature"] = base64.b64encode(key.sign(
                 votes_v2._payload(vote), hashfunc=hashlib.sha256,
@@ -63,6 +63,11 @@ class V2TrustedRecoveryTests(unittest.TestCase):
             )).decode("ascii")
             result.append(vote)
         return result
+
+    def votes(self, phase, round_number=0):
+        return self.votes_for(
+            phase, self.block, 1, self.genesis_hash, round_number,
+        )
 
     def commit(self):
         return self.store.commit_block_v2(
@@ -250,6 +255,32 @@ class V2TrustedRecoveryTests(unittest.TestCase):
             )
         with self.assertRaises(V2TrustedRecoveryError):
             self.verify()
+
+
+    def test_trusted_recovery_replays_multiple_committed_heights_after_reopen(self):
+        self.commit()
+        first_hash = self.block["block_hash"]
+        first_state = self.store.get_block(1)["state"]
+        second_block = build_block_v2(
+            height=2, parent_hash=first_hash,
+            proposer_id=next(iter(self.validators)), transactions=[],
+        )
+        self.store.commit_block_v2(
+            second_block,
+            self.votes_for("PREVOTE", second_block, 2, first_hash),
+            self.votes_for("PRECOMMIT", second_block, 2, first_hash),
+            self.validators, first_state, expected_height=2,
+            expected_parent_hash=first_hash, round_number=0,
+        )
+
+        self.store = V2CommitStore(self.path)
+        self.assertEqual(self.store.integrity_check(), {"ok": True})
+        result = self.verify()
+        self.assertTrue(result["trusted"])
+        self.assertTrue(result["state_replay_verified"])
+        self.assertEqual(result["height"], 2)
+        self.assertEqual(result["block_count"], 2)
+        self.assertEqual(result["tip_hash"], second_block["block_hash"])
 
 
 if __name__ == "__main__":
