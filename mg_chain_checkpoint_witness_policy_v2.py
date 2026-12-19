@@ -1,12 +1,13 @@
 """Operator-pinned witness key authorization policy for V2 checkpoints.
 
-This validates a policy supplied by an independently trusted configuration
-channel. It does not authenticate the policy document, manage private keys,
-or prove that witness operators are independent.
+The caller supplies the signed envelope and independently pinned provider
+keys; this module verifies the signature before applying sequence-scoped policy.
+It does not authenticate the policy document or manage private keys.
 """
 import hashlib
 
 from mg_chain_crypto import VerifyingKey, MalformedPointError, UnexpectedDER
+from mg_chain_checkpoint_auth_v2 import verify_checkpoint_envelope_v2
 
 POLICY_SCHEMA_VERSION_V2 = 1
 CHECKPOINT_APPEND_PERMISSION_V2 = "checkpoint_append"
@@ -21,11 +22,9 @@ def _is_uint(value):
 
 
 def validate_witness_key_policy_v2(policy, *, checkpoint_sequence):
-    """Validate policy shape and return active witness/key entries.
+    """Validate policy shape and return normalized and currently active entries.
 
-    Each entry contains witness_id, key_id, canonical P-256 DER public key,
-    valid_from_sequence, optional revoked_at_sequence, and permissions.
-    A revocation sequence is exclusive: the key is not valid at that sequence.
+    Revocation is effective at its configured sequence (exclusive upper bound).
     """
     if not _is_uint(checkpoint_sequence):
         raise V2WitnessPolicyError("Checkpoint sequence must be a non-negative integer")
@@ -53,8 +52,7 @@ def validate_witness_key_policy_v2(policy, *, checkpoint_sequence):
         valid_from = entry["valid_from_sequence"]
         revoked_at = entry["revoked_at_sequence"]
         permissions = entry["permissions"]
-        if (not isinstance(witness_id, str) or not witness_id
-                or len(witness_id) > 128):
+        if not isinstance(witness_id, str) or not witness_id or len(witness_id) > 128:
             raise V2WitnessPolicyError("Malformed witness identity")
         if (not isinstance(key_id, str) or len(key_id) != 64
                 or any(c not in "0123456789abcdef" for c in key_id)):
@@ -81,12 +79,9 @@ def validate_witness_key_policy_v2(policy, *, checkpoint_sequence):
                 or len(set(permissions)) != len(permissions)):
             raise V2WitnessPolicyError("Unsupported or duplicate witness permission")
         item = {
-            "witness_id": witness_id,
-            "key_id": key_id,
-            "public_key_der": der,
-            "valid_from_sequence": valid_from,
-            "revoked_at_sequence": revoked_at,
-            "permissions": tuple(permissions),
+            "witness_id": witness_id, "key_id": key_id,
+            "public_key_der": der, "valid_from_sequence": valid_from,
+            "revoked_at_sequence": revoked_at, "permissions": tuple(permissions),
         }
         normalized.append(item)
         if (valid_from <= checkpoint_sequence
@@ -102,27 +97,33 @@ def validate_witness_key_policy_v2(policy, *, checkpoint_sequence):
 
 
 def authorize_checkpoint_signer_v2(
-    verified_envelope, policy, *, required_permission=CHECKPOINT_APPEND_PERMISSION_V2,
+    raw_envelope, trusted_provider_public_keys, policy, *,
+    expected_chain_id, expected_genesis_hash,
+    required_permission=CHECKPOINT_APPEND_PERMISSION_V2,
 ):
-    """Authorize a signer from an already signature-verified envelope result.
+    """Cryptographically verify an envelope, then authorize its active signer.
 
     The policy must arrive through an independently pinned/trusted configuration
-    channel. This function does not verify the envelope signature itself.
+    channel. The signed envelope is verified here, not trusted via a caller flag.
     """
     if required_permission != CHECKPOINT_APPEND_PERMISSION_V2:
         raise V2WitnessPolicyError("Unsupported checkpoint authorization permission")
-    if not isinstance(verified_envelope, dict) or verified_envelope.get("authenticated") is not True:
-        raise V2WitnessPolicyError("A signature-verified checkpoint envelope is required")
-    record = verified_envelope.get("record")
-    if not isinstance(record, dict) or not _is_uint(record.get("sequence")):
-        raise V2WitnessPolicyError("Verified checkpoint record sequence is missing")
+    try:
+        verified = verify_checkpoint_envelope_v2(
+            raw_envelope, trusted_provider_public_keys,
+            expected_chain_id=expected_chain_id,
+            expected_genesis_hash=expected_genesis_hash,
+        )
+    except Exception as error:
+        raise V2WitnessPolicyError("Checkpoint envelope authentication failed") from error
+
     _, active = validate_witness_key_policy_v2(
-        policy, checkpoint_sequence=record["sequence"],
+        policy, checkpoint_sequence=verified["record"]["sequence"],
     )
-    key_id = verified_envelope.get("key_id")
     matches = [
         item for item in active
-        if item["key_id"] == key_id and required_permission in item["permissions"]
+        if item["key_id"] == verified["key_id"]
+        and required_permission in item["permissions"]
     ]
     if len(matches) != 1:
         raise V2WitnessPolicyError("Checkpoint signer is not authorized by active witness policy")
@@ -130,7 +131,7 @@ def authorize_checkpoint_signer_v2(
         "authorized": True,
         "witness_id": matches[0]["witness_id"],
         "key_id": matches[0]["key_id"],
-        "checkpoint_sequence": record["sequence"],
+        "checkpoint_sequence": verified["record"]["sequence"],
         "permission": required_permission,
         "active_witness_count": len({item["witness_id"] for item in active}),
         "policy_authenticated": False,
