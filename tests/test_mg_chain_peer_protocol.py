@@ -309,5 +309,40 @@ class PeerAsyncFrameTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(writer.drained)
 
 
+    async def test_read_frame_accepts_fragmented_header_and_payload(self):
+        message = {"type": "STATUS", "height": 25}
+        encoded = encode_frame(message)
+        reader = asyncio.StreamReader()
+
+        async def feed_fragments():
+            for fragment in (
+                encoded[:1], encoded[1:3], encoded[3:6], encoded[6:],
+            ):
+                reader.feed_data(fragment)
+                await asyncio.sleep(0)
+            reader.feed_eof()
+
+        feeder = asyncio.create_task(feed_fragments())
+        self.assertEqual(await read_frame(reader), message)
+        await feeder
+
+    async def test_write_frame_propagates_drain_failure(self):
+        class FailingWriter:
+            def __init__(self):
+                self.data = []
+
+            def write(self, data):
+                self.data.append(data)
+
+            async def drain(self):
+                raise OSError("simulated stream failure")
+
+        writer = FailingWriter()
+        with self.assertRaisesRegex(OSError, "simulated stream failure"):
+            await write_frame(writer, {"type": "PING"})
+
+        self.assertEqual(len(writer.data), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
