@@ -4,6 +4,7 @@ from mg_chain_checkpoint_provider_v2 import V2CheckpointProviderError
 from mg_chain_checkpoint_record_v2 import (
     canonical_checkpoint_record_bytes_v2,
     checkpoint_record_hash_v2,
+    parse_checkpoint_record_json_v2,
 )
 from mg_chain_external_head_pin_provider_v2 import (
     advance_external_head_pin_v2,
@@ -99,10 +100,16 @@ class ExternalHeadPinProviderTests(unittest.TestCase):
     def setUp(self):
         self.provider = MemoryPinProvider()
         self.records = make_records()
+        self.record_objects = tuple(
+            parse_checkpoint_record_json_v2(
+                raw, expected_chain_id=CHAIN_ID,
+                expected_genesis_hash=GENESIS,
+            ) for raw in self.records
+        )
         bootstrap = make_pin(
             0,
             checkpoint_record_hash_v2(
-                self.records[0], expected_chain_id=CHAIN_ID,
+                self.record_objects[0], expected_chain_id=CHAIN_ID,
                 expected_genesis_hash=GENESIS,
             ),
         )
@@ -121,7 +128,7 @@ class ExternalHeadPinProviderTests(unittest.TestCase):
         successor = make_pin(
             1,
             checkpoint_record_hash_v2(
-                self.records[1], expected_chain_id=CHAIN_ID,
+                self.record_objects[1], expected_chain_id=CHAIN_ID,
                 expected_genesis_hash=GENESIS,
             ),
         )
