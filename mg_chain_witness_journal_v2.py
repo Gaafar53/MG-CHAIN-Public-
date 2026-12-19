@@ -137,6 +137,61 @@ class SQLiteWitnessJournalV2:
         finally:
             connection.close()
 
+    def _verify_rows(self, rows):
+        verified = []
+        previous_hash = None
+        previous_pin_sequence = None
+        for expected_sequence, row in enumerate(rows):
+            journal_sequence, witness_id, entry_json, signature_hex, stored_hash = row
+            try:
+                entry = json.loads(entry_json)
+            except (TypeError, ValueError) as error:
+                raise V2WitnessJournalError("Witness journal contains invalid JSON") from error
+            if (not isinstance(entry, dict) or set(entry) != _ENTRY_FIELDS
+                    or type(journal_sequence) is not int
+                    or journal_sequence != expected_sequence
+                    or type(entry["journal_sequence"]) is not int
+                    or entry["journal_sequence"] != expected_sequence
+                    or witness_id != self.witness_id
+                    or entry["witness_id"] != self.witness_id):
+                raise V2WitnessJournalError("Witness journal sequence or identity is invalid")
+            if (type(entry["chain_id"]) is not int
+                    or entry["chain_id"] != self.expected_chain_id
+                    or not isinstance(entry["genesis_hash"], str)
+                    or entry["genesis_hash"] != self.expected_genesis_hash):
+                raise V2WitnessJournalError("Witness journal chain identity mismatch")
+            if (type(entry["pin_sequence"]) is not int
+                    or entry["pin_sequence"] != expected_sequence):
+                raise V2WitnessJournalError("Witness journal checkpoint sequence is invalid")
+            if (not isinstance(entry["record_hash"], str)
+                    or not _HEX_32.fullmatch(entry["record_hash"])
+                    or entry["previous_entry_hash"] != previous_hash):
+                raise V2WitnessJournalError("Witness journal hash linkage is invalid")
+            if (not isinstance(signature_hex, str)
+                    or not _HEX_64.fullmatch(signature_hex)):
+                raise V2WitnessJournalError("Witness journal signature encoding is invalid")
+            try:
+                self.public_key.verify(
+                    bytes.fromhex(signature_hex),
+                    _ENTRY_DOMAIN + _canonical_json(entry),
+                )
+            except (InvalidSignature, ValueError) as error:
+                raise V2WitnessJournalError("Witness journal signature verification failed") from error
+            calculated_hash = _entry_hash(entry, signature_hex)
+            if calculated_hash != stored_hash:
+                raise V2WitnessJournalError("Witness journal entry hash mismatch")
+            if (previous_pin_sequence is not None
+                    and entry["pin_sequence"] != previous_pin_sequence + 1):
+                raise V2WitnessJournalError("Witness checkpoint pin history is not contiguous")
+            verified.append({
+                **entry,
+                "signature": signature_hex,
+                "entry_hash": calculated_hash,
+            })
+            previous_hash = calculated_hash
+            previous_pin_sequence = entry["pin_sequence"]
+        return tuple(verified)
+
     def append_pin(self, pin, *, expected_journal_sequence, expected_entry_hash):
         """Atomically append exactly one next checkpoint pin and return its receipt."""
         candidate = _validate_pin(
@@ -155,25 +210,23 @@ class SQLiteWitnessJournalV2:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                "SELECT journal_sequence, entry_json, entry_hash "
-                "FROM witness_journal_v2 ORDER BY journal_sequence DESC LIMIT 1"
-            ).fetchone()
-            if row is None:
+            rows = connection.execute(
+                "SELECT journal_sequence, witness_id, entry_json, signature_hex, entry_hash "
+                "FROM witness_journal_v2 ORDER BY journal_sequence"
+            ).fetchall()
+            verified_history = self._verify_rows(rows)
+            if not verified_history:
                 current_sequence = None
                 current_hash = None
                 previous_pin_sequence = None
-                previous_witness_id = None
             else:
-                current_sequence, current_json, current_hash = row
-                current_entry = json.loads(current_json)
+                current_entry = verified_history[-1]
+                current_sequence = current_entry["journal_sequence"]
+                current_hash = current_entry["entry_hash"]
                 previous_pin_sequence = current_entry["pin_sequence"]
-                previous_witness_id = current_entry["witness_id"]
             if (current_sequence != expected_journal_sequence
                     or current_hash != expected_entry_hash):
                 raise V2WitnessJournalError("Witness journal compare-and-append conflict")
-            if previous_witness_id is not None and previous_witness_id != self.witness_id:
-                raise V2WitnessJournalError("Witness journal identity changed")
             expected_pin_sequence = 0 if previous_pin_sequence is None else previous_pin_sequence + 1
             if candidate["sequence"] != expected_pin_sequence:
                 raise V2WitnessJournalError("Checkpoint pin must advance by exactly one sequence")
@@ -230,57 +283,7 @@ class SQLiteWitnessJournalV2:
             raise V2WitnessJournalError("Could not read witness journal") from error
         finally:
             connection.close()
-
-        verified = []
-        previous_hash = None
-        previous_pin_sequence = None
-        for expected_sequence, row in enumerate(rows):
-            journal_sequence, witness_id, entry_json, signature_hex, stored_hash = row
-            try:
-                entry = json.loads(entry_json)
-            except (TypeError, ValueError) as error:
-                raise V2WitnessJournalError("Witness journal contains invalid JSON") from error
-            if (not isinstance(entry, dict) or set(entry) != _ENTRY_FIELDS
-                    or journal_sequence != expected_sequence
-                    or entry["journal_sequence"] != expected_sequence
-                    or witness_id != self.witness_id
-                    or entry["witness_id"] != self.witness_id):
-                raise V2WitnessJournalError("Witness journal sequence or identity is invalid")
-            if (type(entry["chain_id"]) is not int
-                    or entry["chain_id"] != self.expected_chain_id
-                    or entry["genesis_hash"] != self.expected_genesis_hash):
-                raise V2WitnessJournalError("Witness journal chain identity mismatch")
-            if (type(entry["pin_sequence"]) is not int
-                    or entry["pin_sequence"] != expected_sequence):
-                raise V2WitnessJournalError("Witness journal checkpoint sequence is invalid")
-            if (not isinstance(entry["record_hash"], str)
-                    or not _HEX_32.fullmatch(entry["record_hash"])
-                    or entry["previous_entry_hash"] != previous_hash):
-                raise V2WitnessJournalError("Witness journal hash linkage is invalid")
-            if (not isinstance(signature_hex, str)
-                    or not _HEX_64.fullmatch(signature_hex)):
-                raise V2WitnessJournalError("Witness journal signature encoding is invalid")
-            try:
-                self.public_key.verify(
-                    bytes.fromhex(signature_hex),
-                    _ENTRY_DOMAIN + _canonical_json(entry),
-                )
-            except (InvalidSignature, ValueError) as error:
-                raise V2WitnessJournalError("Witness journal signature verification failed") from error
-            calculated_hash = _entry_hash(entry, signature_hex)
-            if calculated_hash != stored_hash:
-                raise V2WitnessJournalError("Witness journal entry hash mismatch")
-            if (previous_pin_sequence is not None
-                    and entry["pin_sequence"] != previous_pin_sequence + 1):
-                raise V2WitnessJournalError("Witness checkpoint pin history is not contiguous")
-            verified.append({
-                **entry,
-                "signature": signature_hex,
-                "entry_hash": calculated_hash,
-            })
-            previous_hash = calculated_hash
-            previous_pin_sequence = entry["pin_sequence"]
-        return tuple(verified)
+        return self._verify_rows(rows)
 
     def current_anchor(self):
         """Return the current verified head; caller must retain it independently."""
