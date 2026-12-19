@@ -101,6 +101,26 @@ class RoundManagerTests(unittest.TestCase):
         self.assertFalse(result["finalized"])
         self.assertEqual(result["status"], "ROUND_ADVANCED_ONLY")
 
+    def test_round_advance_and_restart_preserve_the_exact_lock(self):
+        block = "e" * 64
+        parent = "f" * 64
+        self.lock_store.apply_prevote_quorum(
+            self._prevotes(block, parent, height=12), height=12,
+            round_number=0, block_hash=block, parent_hash=parent)
+        before = self.lock_store.get_lock(12)
+
+        result = self.manager.advance(
+            self.certificate(12, 3), height=12, new_round=3)
+        self.assertEqual(result["lock_preserved"], before)
+
+        restored_store = LockStateStore(self.lock_path, self.validators)
+        restored_manager = RoundManager(
+            self.path, self.validators, restored_store)
+        self.assertEqual(restored_manager.current_round(12), 3)
+        self.assertEqual(restored_store.get_lock(12), before)
+        self.assertFalse(result["unlocked"])
+        self.assertFalse(result["finalized"])
+
     def _prevotes(self, block, parent, height=9):
         from mg_chain_consensus_votes import PhaseVoteJournal
         votes = []
