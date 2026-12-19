@@ -5,6 +5,7 @@ implement networking, formal lock/unlock proofs, round changes, block commit,
 or consensus finality.
 """
 import base64
+from contextlib import closing
 import hashlib
 import json
 import re
@@ -117,7 +118,7 @@ class PhaseVoteJournal:
         if self.path == ":memory:":
             raise PhaseVoteError("A durable file path is required")
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""
