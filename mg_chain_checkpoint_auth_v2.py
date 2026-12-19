@@ -20,7 +20,7 @@ from mg_chain_checkpoint_record_v2 import (
 )
 
 ENVELOPE_VERSION_V2 = 1
-ENVELOPE_DOMAIN_V2 = b"MG-CHAIN-EXTERNAL-CHECKPOINT-v2\\x00"
+ENVELOPE_DOMAIN_V2 = b"MG-CHAIN-EXTERNAL-CHECKPOINT-v2\x00"
 MAX_ENVELOPE_BYTES = 4096
 _HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 _ENVELOPE_FIELDS = {"envelope_version", "key_id", "record", "signature"}
