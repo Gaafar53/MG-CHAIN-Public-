@@ -46,7 +46,11 @@ async def start_policy_gated_local_peer(runtime, host, port, recovery_verifier):
             or result.get("validator_set_activated") is not False
             or result.get("finalized") is not False
             or result.get("rollback_resistant") is not False
-            or not isinstance(result.get("checkpoint_recovery"), dict)):
+            or not isinstance(result.get("checkpoint_recovery"), dict)
+            or result["checkpoint_recovery"].get("ok") is not True
+            or result["checkpoint_recovery"].get("trusted") is not True
+            or result["checkpoint_recovery"].get("external_checkpoint_authenticated") is not True
+            or result["checkpoint_recovery"].get("finalized") is not False):
         raise V2PolicyGatedStartupError(
             "Recovery evidence does not satisfy the local startup contract"
         )
