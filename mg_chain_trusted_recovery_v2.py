@@ -1,10 +1,10 @@
 """Trusted-input recovery verifier for the experimental V2 commit store.
 
 This is a read-only verifier. It requires an operator-pinned genesis manifest
-hash and an independently supplied validator key map. It replays every stored
-block from genesis and verifies PREVOTE/PRECOMMIT signatures. It deliberately
-rejects non-zero rounds because the commit store does not persist the complete
-round-change evidence bundle needed to revalidate safe-value selection.
+hash and an independently supplied validator key map. It replays every stored block from genesis and verifies PREVOTE/PRECOMMIT
+signatures. For non-zero rounds it also revalidates the persisted signed
+round-change quorum and every attached lock proof before checking the selected
+safe proposal target. It remains read-only and does not activate finality.
 """
 from mg_chain_finality_v2 import (
     V2FinalityEvidenceError, verify_precommit_certificate_v2,
