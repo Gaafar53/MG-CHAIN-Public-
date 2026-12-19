@@ -18,7 +18,6 @@ from mg_chain_checkpoint_auth_v2 import (
 )
 from mg_chain_checkpoint_record_v2 import (
     V2CheckpointRecordError,
-    canonical_checkpoint_record_bytes_v2,
     checkpoint_record_hash_v2,
     parse_checkpoint_record_json_v2,
     validate_checkpoint_successor_v2,
@@ -52,8 +51,7 @@ class V2SQLiteSignedCheckpointBackend:
         self._trusted_keys = {self._key_id: self._public_der}
         self._chain_id = expected_chain_id
         self._genesis_hash = expected_genesis_hash
-        if self.database_path != ":memory:":
-            Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self):
@@ -111,7 +109,7 @@ class V2SQLiteSignedCheckpointBackend:
 
     def read_current_signed(self):
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection:
                 row = connection.execute(
                     "SELECT envelope FROM checkpoint_records "
                     "ORDER BY sequence DESC LIMIT 1"
@@ -124,7 +122,7 @@ class V2SQLiteSignedCheckpointBackend:
 
     def read_history_signed(self):
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection:
                 rows = connection.execute(
                     "SELECT envelope FROM checkpoint_records ORDER BY sequence ASC"
                 ).fetchall()
@@ -154,7 +152,7 @@ class V2SQLiteSignedCheckpointBackend:
                     "Local signer produced a mismatched checkpoint envelope"
                 )
 
-            with self._connect() as connection:
+            with closing(self._connect()) as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 row = connection.execute(
                     "SELECT sequence, record_hash FROM checkpoint_records "
@@ -217,7 +215,6 @@ class V2SQLiteSignedCheckpointBackend:
         adapter_keys = self._trusted_keys
         envelopes = self.read_history_signed()
         previous = None
-        previous_hash = None
         for expected_sequence, envelope in enumerate(envelopes):
             verified = verify_checkpoint_envelope_v2(
                 envelope, adapter_keys,
@@ -240,10 +237,6 @@ class V2SQLiteSignedCheckpointBackend:
                 if record["height"] != previous["height"] + 1:
                     raise V2CheckpointProviderError("Local history skipped a block height")
             previous = record
-            previous_hash = checkpoint_record_hash_v2(
-                record, expected_chain_id=self._chain_id,
-                expected_genesis_hash=self._genesis_hash,
-            )
         return {
             "valid": True,
             "record_count": len(envelopes),
