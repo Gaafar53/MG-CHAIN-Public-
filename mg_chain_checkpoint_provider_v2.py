@@ -61,6 +61,8 @@ def advance_checkpoint_v2(
 
     try:
         current_raw = provider.read_current_authenticated()
+    except V2CheckpointProviderError:
+        raise
     except Exception as error:
         raise V2CheckpointProviderError(
             "Could not authenticate/read the external checkpoint"
@@ -110,6 +112,8 @@ def advance_checkpoint_v2(
             expected_record_hash=expected_hash,
             next_record_bytes=next_bytes,
         )
+    except V2CheckpointProviderError:
+        raise
     except Exception as error:
         raise V2CheckpointProviderError(
             "External checkpoint compare-and-append failed; outcome may require reconciliation"
