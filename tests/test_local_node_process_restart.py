@@ -1,4 +1,5 @@
 """Exercise the local node process lifecycle across a graceful restart."""
+import asyncio
 import json
 import queue
 import threading
@@ -9,9 +10,31 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from mg_chain_peer_protocol import (
+    PeerProtocolError, create_hello, create_auth, read_frame, write_frame,
+)
+from mg_peer_identity import load_or_create_identity
+
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE_SCRIPT = ROOT / "run_local_node.py"
+
+
+async def _authenticate_with_fixed_nonce(port, signing_key, nonce):
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        hello = create_hello(signing_key, client_nonce=nonce)
+        await write_frame(writer, hello)
+        challenge = await asyncio.wait_for(read_frame(reader), timeout=5)
+        auth = create_auth(signing_key, hello, challenge)
+        await write_frame(writer, auth)
+        return await asyncio.wait_for(read_frame(reader), timeout=5)
+    finally:
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except OSError:
+            pass
 
 
 class LocalNodeProcessRestartTests(unittest.TestCase):
@@ -127,6 +150,42 @@ class LocalNodeProcessRestartTests(unittest.TestCase):
                 self.assertEqual(second["chain_id"], 7737005)
                 self.assertFalse(second["finalized"])
                 self.assertFalse(second["public_network"])
+            finally:
+                if first_process is not None:
+                    self._stop_node(first_process)
+                if second_process is not None:
+                    self._stop_node(second_process)
+
+    def test_replay_nonce_is_rejected_after_node_process_restart(self):
+        with tempfile.TemporaryDirectory(
+            prefix="mg-node-replay-restart-"
+        ) as directory:
+            root = Path(directory)
+            key_file = root / "identity.pem"
+            replay_db = root / "replay.sqlite3"
+            signing_key = load_or_create_identity(key_file)
+            fixed_nonce = "d4" * 32
+            first_process = None
+            second_process = None
+            try:
+                first_process, first_port, _ = self._start_node(
+                    key_file, replay_db)
+                first_ack = asyncio.run(_authenticate_with_fixed_nonce(
+                    first_port, signing_key, fixed_nonce))
+                self.assertEqual(first_ack.get("type"), "ACK")
+
+                self._stop_node(first_process)
+                first_process = None
+
+                second_process, second_port, _ = self._start_node(
+                    key_file, replay_db)
+                # The runtime rejects the replay by closing the connection
+                # without an ACK; read_frame reports the resulting EOF.
+                with self.assertRaisesRegex(
+                    PeerProtocolError, "Truncated peer stream frame"
+                ):
+                    asyncio.run(_authenticate_with_fixed_nonce(
+                        second_port, signing_key, fixed_nonce))
             finally:
                 if first_process is not None:
                     self._stop_node(first_process)
