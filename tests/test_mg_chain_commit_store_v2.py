@@ -36,27 +36,17 @@ class V2CommitStoreTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-<<<<<<< HEAD
-    def votes(self, phase, block=None, height=1, parent=None):
+    def votes(self, phase, block=None, height=1, parent=None, round_number=0):
         block = self.block if block is None else block
         parent = self.parent if parent is None else parent
-=======
-    def votes(self, phase, round_number=0):
->>>>>>> 604f5a5 (test(consensus-v2): sign higher-round commit evidence correctly)
         result = []
         for key in self.keys[:3]:
             identity = validator_id_v2(key.get_verifying_key().to_der())
             vote = {
                 "network": "MG-CHAIN", "chain_id": 7737005,
-<<<<<<< HEAD
-                "protocol_version": 2, "height": height, "round": 0,
+                "protocol_version": 2, "height": height, "round": round_number,
                 "phase": phase, "block_hash": block["block_hash"],
                 "parent_hash": parent, "validator_id": identity,
-=======
-                "protocol_version": 2, "height": 1, "round": round_number,
-                "phase": phase, "block_hash": self.block["block_hash"],
-                "parent_hash": self.parent, "validator_id": identity,
->>>>>>> 604f5a5 (test(consensus-v2): sign higher-round commit evidence correctly)
             }
             vote["signature"] = base64.b64encode(key.sign(
                 votes_v2._payload(vote), hashfunc=hashlib.sha256,
@@ -169,7 +159,8 @@ class V2CommitStoreTests(unittest.TestCase):
             "ambiguous": False, "unlocked": False,
         }
         result = self.store.commit_block_v2(
-            self.block, self.votes("PREVOTE", 1), self.votes("PRECOMMIT", 1),
+            self.block, self.votes("PREVOTE", round_number=1),
+            self.votes("PRECOMMIT", round_number=1),
             self.validators, self.state, expected_height=1,
             expected_parent_hash=self.parent, round_number=1,
             round_change_evidence=evidence,
