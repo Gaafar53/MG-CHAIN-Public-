@@ -388,6 +388,30 @@ def _finite_json_float(value):
     return number
 
 
+def _validate_json_nesting(payload, *, max_depth=100):
+    """Reject deeply nested JSON before invoking the recursive JSON parser."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for byte in payload:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif byte == 0x5C:
+                escaped = True
+            elif byte == 0x22:
+                in_string = False
+            continue
+        if byte == 0x22:
+            in_string = True
+        elif byte in (0x7B, 0x5B):  # { or [
+            depth += 1
+            if depth > max_depth:
+                raise PeerProtocolError("Peer frame JSON nesting limit exceeded")
+        elif byte in (0x7D, 0x5D):  # } or ]
+            depth = max(0, depth - 1)
+
+
 def decode_frame(frame):
     """Decode exactly one complete bounded frame."""
     if not isinstance(frame, bytes) or len(frame) < 4:
@@ -398,6 +422,7 @@ def decode_frame(frame):
     if len(frame) != length + 4:
         raise PeerProtocolError("Peer frame length mismatch")
     try:
+        _validate_json_nesting(frame[4:])
         message = json.loads(
             frame[4:].decode("ascii"),
             object_pairs_hook=_unique_json_object,
