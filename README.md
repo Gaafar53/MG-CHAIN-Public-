@@ -112,6 +112,11 @@ python -m unittest discover -s tests -v
 
 Keep the generated `.mg_chain_node_identity.pem` private. It is excluded by `.gitignore`; never upload it or share its contents.
 
+
+- [Protocol-v3 validator-set transition evidence verifier](mg_chain_validator_transition_v3.py)
+- [Protocol-v3 validator-set transition tests](tests/test_mg_chain_validator_transition_v3.py)
+- [Protocol-v3 validator-set epoch transition boundaries](docs/V3_VALIDATOR_SET_EPOCH_TRANSITIONS.md)
+
 ## Project documentation
 
 - [Public testnet roadmap and launch gates](docs/PUBLIC_TESTNET_ROADMAP.md)
