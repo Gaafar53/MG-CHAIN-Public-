@@ -112,7 +112,7 @@ class V2SQLiteSignedCheckpointBackendTests(unittest.TestCase):
     def test_skipped_height_is_rejected(self):
         self.advance(self.bootstrap)
         skipped = dict(self.next_record(self.bootstrap), height=2)
-        with self.assertRaisesRegex(ValueError, "exactly one block height"):
+        with self.assertRaisesRegex(ValueError, "exactly one next block height"):
             self.advance(skipped)
         self.assertEqual(len(self.adapter.read_history_authenticated()), 1)
 
