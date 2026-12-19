@@ -183,3 +183,14 @@ def parse_checkpoint_record_json_v2(
             "Checkpoint JSON encoding is not canonical"
         )
     return validated
+
+
+def canonical_checkpoint_record_bytes_v2(
+    record, *, expected_chain_id, expected_genesis_hash,
+):
+    """Return the unique canonical UTF-8 encoding of a validated record."""
+    validated = validate_checkpoint_record_v2(
+        record, expected_chain_id=expected_chain_id,
+        expected_genesis_hash=expected_genesis_hash,
+    )
+    return _canonical_record_bytes(validated)
