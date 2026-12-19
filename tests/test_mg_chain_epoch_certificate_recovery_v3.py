@@ -41,6 +41,8 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
             for key in self.old_keys[:3]
         ]
         self.journal.append_transition(proposal, signatures, **self.anchor)
+        self.history_head_hash = self.journal.verify_history(
+            **self.anchor)["history_head_hash"]
 
     def tearDown(self):
         self.temp.cleanup()
@@ -66,6 +68,7 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
         ]
 
     def verify(self, height, votes, phase="PRECOMMIT", **kwargs):
+        kwargs.setdefault("expected_history_head_hash", self.history_head_hash)
         return verify_v3_epoch_bound_phase_certificate(
             self.journal, votes, height=height, phase=phase,
             round_number=0, block_hash="a" * 64, parent_hash="b" * 64,
@@ -75,6 +78,7 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
     def verify_pair(self, height, prevotes, precommits, *,
                     round_number=0, block_hash="a" * 64,
                     parent_hash="b" * 64, **kwargs):
+        kwargs.setdefault("expected_history_head_hash", self.history_head_hash)
         return verify_v3_epoch_bound_phase_certificate_pair(
             self.journal, prevotes, precommits, height=height,
             round_number=round_number, block_hash=block_hash,
@@ -112,6 +116,23 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
         votes = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
         with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "history"):
             self.verify(100, votes, expected_history_head_hash="f" * 64)
+
+
+    def test_single_phase_rejects_missing_or_malformed_external_pin(self):
+        votes = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
+        for invalid in (None, "not-a-hash", "F" * 64):
+            with self.subTest(pin=invalid):
+                with self.assertRaisesRegex(
+                        V3EpochCertificateRecoveryError, "externally pinned"):
+                    self.verify(100, votes, expected_history_head_hash=invalid)
+
+    def test_phase_pair_rejects_missing_external_pin(self):
+        prevotes = self.votes(self.new_keys, self.new, 4, 100, "PREVOTE")
+        precommits = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
+        with self.assertRaisesRegex(
+                V3EpochCertificateRecoveryError, "externally pinned"):
+            self.verify_pair(
+                100, prevotes, precommits, expected_history_head_hash=None)
 
     def test_result_is_explicitly_evidence_only(self):
         votes = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
