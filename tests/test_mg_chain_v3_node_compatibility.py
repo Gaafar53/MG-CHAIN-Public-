@@ -14,7 +14,7 @@ from mg_chain_consensus_votes_v3 import (
 from mg_chain_validator_transition_v3 import (
     build_validator_set_transition_v3, sign_validator_set_transition_v3,
 )
-from mg_chain_validator_transition_journal_v3 import V3ValidatorTransitionJournal
+from mg_chain_validator_transition_journal_v3 import (\n    V3TransitionJournalError, V3ValidatorTransitionJournal,\n)
 from mg_chain_height_bound_certificate_v3 import (
     V3HeightCertificateError, verify_v3_phase_certificate_for_height,
 )
@@ -169,6 +169,34 @@ class V3IndependentJournalCompatibilityTests(unittest.TestCase):
             expected_history_head_hash=final_head)
         self.assertEqual(before["validator_set_epoch"], 8)
         self.assertEqual(before["applied_transition_count"], 1)
+
+
+    def test_malformed_json_shape_fails_closed_with_domain_error(self):
+        path = os.path.join(self.temp.name, "node-a.sqlite")
+        db = sqlite3.connect(path)
+        db.execute(
+            "UPDATE v3_validator_transitions SET transition_json=? WHERE epoch=?",
+            (b'[]', 8),
+        )
+        db.commit()
+        db.close()
+        with self.assertRaises(V3TransitionJournalError):
+            self.journal_a.verify_history(
+                **self.trust,
+                expected_history_head_hash=self.appended["history_head_hash"],
+            )
+
+    def test_reopened_independent_journals_preserve_verified_head(self):
+        head = self.appended["history_head_hash"]
+        reopened_a = self.make_journal("node-a.sqlite")
+        reopened_b = self.make_journal("node-b.sqlite")
+        state_a = reopened_a.verify_history(**self.trust, expected_history_head_hash=head)
+        state_b = reopened_b.verify_history(**self.trust, expected_history_head_hash=head)
+        self.assertEqual(state_a["history_head_hash"], state_b["history_head_hash"])
+        self.assertEqual(state_a["current_validator_set_hash"],
+                         state_b["current_validator_set_hash"])
+        self.assertFalse(state_a["activated"])
+        self.assertFalse(state_b["active_validator_set_changed"])
 
 
 if __name__ == "__main__":
