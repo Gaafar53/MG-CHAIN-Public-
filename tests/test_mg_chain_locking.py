@@ -57,6 +57,16 @@ class LockStateStoreTests(unittest.TestCase):
                 self.proof(self.b, 2), height=1, round_number=2,
                 block_hash=self.b, parent_hash=self.parent)
 
+    def test_same_target_can_advance_to_higher_round(self):
+        self.store.apply_prevote_quorum(
+            self.proof(self.a, 0), height=1, round_number=0,
+            block_hash=self.a, parent_hash=self.parent)
+        state = self.store.apply_prevote_quorum(
+            self.proof(self.a, 1), height=1, round_number=1,
+            block_hash=self.a, parent_hash=self.parent)
+        self.assertEqual(state["block_hash"], self.a)
+        self.assertEqual(state["round"], 1)
+
     def test_higher_round_conflicting_target_is_rejected_fail_closed(self):
         self.store.apply_prevote_quorum(
             self.proof(self.a, 0), height=1, round_number=0,
