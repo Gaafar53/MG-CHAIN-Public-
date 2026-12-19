@@ -106,6 +106,12 @@ class PeerProtocolTests(unittest.TestCase):
     def test_frame_round_trip_and_size_limits(self):
         message = {"type": "PING", "height": 12}
         self.assertEqual(decode_frame(encode_frame(message)), message)
+        for invalid_message in (None, [], "PING", 42):
+            with self.subTest(message=invalid_message):
+                with self.assertRaisesRegex(
+                    PeerProtocolError, "JSON object"
+                ):
+                    encode_frame(invalid_message)
         with self.assertRaisesRegex(PeerProtocolError, "length"):
             decode_frame((MAX_FRAME_BYTES + 1).to_bytes(4, "big"))
         with self.assertRaisesRegex(PeerProtocolError, "mismatch"):
