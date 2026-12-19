@@ -10,7 +10,7 @@ from mg_chain_validator_transition_v3 import (
     build_validator_set_transition_v3, sign_validator_set_transition_v3,
 )
 from mg_chain_validator_transition_journal_v3 import (
-    V3TransitionJournalError, V3ValidatorTransitionJournal,
+    MAX_RECORD_BYTES, V3TransitionJournalError, V3ValidatorTransitionJournal,
 )
 
 
@@ -59,6 +59,19 @@ class V3ValidatorTransitionJournalTests(unittest.TestCase):
         self.assertEqual(state["current_epoch"], 6)
         self.assertEqual(state["last_activation_height"], 200)
         self.assertFalse(state["active_validator_set_changed"])
+
+    def test_rejects_oversized_persisted_record_before_json_decode(self):
+        first, sig1 = self.signed_transition(self.old, self.new, 4, 100, self.old_keys)
+        self.journal.append_transition(first, sig1, **self.anchor())
+        db = sqlite3.connect(self.path)
+        db.execute(
+            "UPDATE v3_validator_transitions SET transition_json=? WHERE epoch=?",
+            (b" " * (MAX_RECORD_BYTES + 1), 5),
+        )
+        db.commit()
+        db.close()
+        with self.assertRaisesRegex(V3TransitionJournalError, "size limit"):
+            self.journal.verify_history(**self.anchor())
 
     def test_external_head_pin_detects_rollback(self):
         first, sig1 = self.signed_transition(self.old, self.new, 4, 100, self.old_keys)
