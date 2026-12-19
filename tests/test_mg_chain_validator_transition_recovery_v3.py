@@ -86,6 +86,15 @@ class V3TransitionRecoveryProjectionTests(unittest.TestCase):
             self.project(100, expected_history_head_hash=result["history_head_hash"])
             ["validator_set_epoch"], 5)
 
+    def test_public_verified_history_snapshot_api(self):
+        self.append(self.old, self.new, 4, 100, self.old_keys)
+        history = self.journal.read_verified_history(**self.anchor)
+        self.assertEqual(history["state"]["verified_transitions"], 1)
+        self.assertEqual(history["transitions"][0]["next_epoch"], 5)
+        decoded = self.journal.decode_next_validator_public_keys(
+            history["transitions"][0])
+        self.assertEqual(decoded, self.new)
+
     def test_rejects_invalid_height(self):
         with self.assertRaises(V3TransitionRecoveryError):
             self.project(0)
