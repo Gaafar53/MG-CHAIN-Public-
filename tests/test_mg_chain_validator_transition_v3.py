@@ -63,7 +63,7 @@ class V3ValidatorSetTransitionEvidenceTests(unittest.TestCase):
 
     def test_rejects_stale_or_skipped_epoch(self):
         with self.assertRaisesRegex(V3ValidatorTransitionError, "epoch"):
-            self.verify(overrides={"expected_current_epoch": 3})
+            self.verify(expected_current_epoch=3)
         changed = dict(self.transition)
         changed["next_epoch"] = 6
         with self.assertRaisesRegex(V3ValidatorTransitionError, "epoch"):
@@ -71,8 +71,7 @@ class V3ValidatorSetTransitionEvidenceTests(unittest.TestCase):
 
     def test_rejects_wrong_trusted_previous_set_hash(self):
         with self.assertRaisesRegex(V3ValidatorTransitionError, "hash"):
-            self.verify(overrides={
-                "expected_current_validator_set_hash": "f" * 64})
+            self.verify(expected_current_validator_set_hash="f" * 64)
 
     def test_rejects_tampered_next_set(self):
         changed = dict(self.transition)
