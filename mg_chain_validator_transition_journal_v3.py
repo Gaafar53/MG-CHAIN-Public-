@@ -92,6 +92,12 @@ class V3ValidatorTransitionJournal:
         last_activation_height = 0
 
         for row_epoch, stored_previous_hash, stored_record_hash, raw_transition, raw_signatures in rows:
+            if not isinstance(raw_transition, (bytes, str)) or not isinstance(raw_signatures, (bytes, str)):
+                raise V3TransitionJournalError("Stored transition record has an invalid encoding")
+            transition_size = len(raw_transition if isinstance(raw_transition, bytes) else raw_transition.encode("utf-8"))
+            signatures_size = len(raw_signatures if isinstance(raw_signatures, bytes) else raw_signatures.encode("utf-8"))
+            if transition_size + signatures_size > MAX_RECORD_BYTES:
+                raise V3TransitionJournalError("Stored transition journal record exceeds size limit")
             try:
                 transition = json.loads(raw_transition)
                 signatures = json.loads(raw_signatures)
