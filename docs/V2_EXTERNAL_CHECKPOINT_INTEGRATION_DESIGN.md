@@ -1,6 +1,6 @@
 # V2 External Tip Checkpoint — Integration Design
 
-**Status: record validation, provider contract/orchestration, and signed-envelope verification are implemented; no production provider or node integration exists.**
+**Status: record validation, provider contract/orchestration, signed-envelope verification, and a verifying adapter are implemented; no production provider or node integration exists.**
 
 ## Purpose
 
@@ -34,6 +34,12 @@ The accompanying concurrency tests use an in-memory fake provider strictly as a 
 The module `mg_chain_checkpoint_auth_v2.py` verifies canonical signed provider envelopes using P-256 ECDSA/SHA-256 and an operator-pinned map of provider public keys. The signature is domain-separated and binds the envelope version, signer key ID, and complete checkpoint record. It rejects duplicate/non-canonical JSON, unpinned signers, key-ID mismatches, malformed signatures, and wrong chain/genesis identity. The private provider key is not generated, stored, or managed by this repository.
 
 A concrete provider adapter should verify the signed envelope with this module and then expose only the verified canonical record bytes through `read_current_authenticated()`. This authenticates who signed a checkpoint; it does not prove that the provider retained the newest history or cannot restore an older signed record. Rollback resistance still requires an independently protected monotonic history and linearizable compare-and-append.
+
+
+The module `mg_chain_checkpoint_authenticated_adapter_v2.py` now binds the signed-envelope verifier to the provider protocol. Its backend must return signed envelopes on reads and return the signed envelope for the exact record it atomically appends. The adapter verifies every read, converts only a verified record into canonical bytes for the recovery-facing protocol, and verifies the backend's signed append result matches the proposed record. Stale CAS is returned as a conflict; malformed signatures, unknown signers, or a signed-but-different append result fail closed.
+
+The adapter tests use an in-memory signing backend with ephemeral test keys. This proves the interface wiring and signature checks only. It does not provide durable append-only history, an independently administered trust domain, or rollback resistance. A production backend remains a separate, unimplemented integration.
+
 
 
 
@@ -102,4 +108,4 @@ Do not connect checkpoint handling to node startup or describe anti-rollback as 
 
 ## Scope boundary
 
-This change adds a provider-independent record validator, provider protocol/orchestration, signed-envelope verification, and contract tests. It adds no concrete provider, provider private key, credentials, network service, startup gate, automatic checkpoint writes, consensus behavior, canonical commit, anti-rollback guarantee, or production finality. MG-CHAIN remains an experimental local prototype.
+This change adds a provider-independent record validator, provider protocol/orchestration, signed-envelope verification, a verifying adapter, and contract tests. It adds no concrete provider, provider private key, credentials, network service, startup gate, automatic checkpoint writes, consensus behavior, canonical commit, anti-rollback guarantee, or production finality. MG-CHAIN remains an experimental local prototype.
