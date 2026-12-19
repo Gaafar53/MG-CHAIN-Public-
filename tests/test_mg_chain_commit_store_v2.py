@@ -204,5 +204,48 @@ class V2CommitStoreTests(unittest.TestCase):
         self.assertFalse(result["finalized"])
 
 
+    def test_recovery_rejects_tampered_block_hash(self):
+        self.commit()
+        with sqlite3.connect(self.path) as db:
+            block = json.loads(db.execute(
+                "SELECT block_json FROM v2_blocks WHERE height=1"
+            ).fetchone()[0])
+            block["proposer_id"] = "mgp1-" + "0" * 64
+            db.execute(
+                "UPDATE v2_blocks SET block_json=? WHERE height=1",
+                (json.dumps(block, sort_keys=True, separators=(",", ":")),),
+            )
+        with self.assertRaisesRegex(V2CommitStoreError, "recovery validation"):
+            self.store.get_tip()
+
+    def test_recovery_rejects_missing_tip_row(self):
+        self.commit()
+        with sqlite3.connect(self.path) as db:
+            db.execute("DELETE FROM v2_tip WHERE singleton=1")
+        with self.assertRaisesRegex(V2CommitStoreError, "without a canonical tip"):
+            self.store.verify_recovery()
+
+    def test_recovery_rejects_state_root_mismatch(self):
+        self.commit()
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE v2_blocks SET state_root=? WHERE height=1",
+                ("f" * 64,),
+            )
+        with self.assertRaisesRegex(V2CommitStoreError, "state root mismatch"):
+            self.store.get_tip()
+
+    def test_recovery_rejects_parent_link_discontinuity(self):
+        self.commit()
+        self.commit_second(self.state)
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE v2_blocks SET parent_hash=? WHERE height=2",
+                ("c" * 64,),
+            )
+        with self.assertRaises(V2CommitStoreError):
+            self.store.verify_recovery()
+
+
 if __name__ == "__main__":
     unittest.main()
