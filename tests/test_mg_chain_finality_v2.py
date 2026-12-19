@@ -82,5 +82,36 @@ class V2FinalityEvidenceTests(unittest.TestCase):
             )
 
 
+    def test_duplicate_validator_is_rejected(self):
+        votes = self.votes()
+        votes[1] = dict(votes[0])
+        with self.assertRaisesRegex(V2FinalityEvidenceError, "duplicate"):
+            verify_precommit_certificate_v2(
+                votes, self.validators, height=self.height,
+                round_number=self.round, block_hash=self.block_hash,
+                parent_hash=self.parent_hash,
+            )
+
+    def test_wrong_chain_id_is_rejected(self):
+        votes = self.votes()
+        votes[0]["chain_id"] = 7777
+        with self.assertRaisesRegex(V2FinalityEvidenceError, "chain"):
+            verify_precommit_certificate_v2(
+                votes, self.validators, height=self.height,
+                round_number=self.round, block_hash=self.block_hash,
+                parent_hash=self.parent_hash,
+            )
+
+    def test_wrong_protocol_version_is_rejected(self):
+        votes = self.votes()
+        votes[0]["protocol_version"] = 1
+        with self.assertRaisesRegex(V2FinalityEvidenceError, "version"):
+            verify_precommit_certificate_v2(
+                votes, self.validators, height=self.height,
+                round_number=self.round, block_hash=self.block_hash,
+                parent_hash=self.parent_hash,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
