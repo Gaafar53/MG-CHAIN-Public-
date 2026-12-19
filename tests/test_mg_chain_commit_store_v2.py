@@ -36,15 +36,17 @@ class V2CommitStoreTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def votes(self, phase):
+    def votes(self, phase, block=None, height=1, parent=None):
+        block = self.block if block is None else block
+        parent = self.parent if parent is None else parent
         result = []
         for key in self.keys[:3]:
             identity = validator_id_v2(key.get_verifying_key().to_der())
             vote = {
                 "network": "MG-CHAIN", "chain_id": 7737005,
-                "protocol_version": 2, "height": 1, "round": 0,
-                "phase": phase, "block_hash": self.block["block_hash"],
-                "parent_hash": self.parent, "validator_id": identity,
+                "protocol_version": 2, "height": height, "round": 0,
+                "phase": phase, "block_hash": block["block_hash"],
+                "parent_hash": parent, "validator_id": identity,
             }
             vote["signature"] = base64.b64encode(key.sign(
                 votes_v2._payload(vote), hashfunc=hashlib.sha256,
@@ -58,6 +60,20 @@ class V2CommitStoreTests(unittest.TestCase):
             self.block, self.votes("PREVOTE"), self.votes("PRECOMMIT"),
             self.validators, self.state, expected_height=1,
             expected_parent_hash=self.parent, round_number=0,
+        )
+
+    def commit_second(self, parent_state):
+        parent_hash = self.block["block_hash"]
+        block = build_block_v2(
+            height=2, parent_hash=parent_hash, proposer_id=self.proposer,
+            transactions=[],
+        )
+        return self.store.commit_block_v2(
+            block,
+            self.votes("PREVOTE", block, 2, parent_hash),
+            self.votes("PRECOMMIT", block, 2, parent_hash),
+            self.validators, parent_state, expected_height=2,
+            expected_parent_hash=parent_hash, round_number=0,
         )
 
     def test_commit_advances_tip_and_recovers(self):
@@ -107,6 +123,31 @@ class V2CommitStoreTests(unittest.TestCase):
                 self.validators, self.state, expected_height=1,
                 expected_parent_hash=self.parent, round_number=1,
             )
+
+    def test_height_two_rejects_parent_state_not_matching_canonical_tip(self):
+        self.commit()
+        altered = {
+            "protocol_version": 2,
+            "accounts": {
+                "mg1-alice": {"balance": "900000000000000000", "nonce": "0"},
+                "mg1-bob": {"balance": "100000000000000000", "nonce": "0"},
+            },
+            "total_supply": "1000000000000000000",
+        }
+        with self.assertRaisesRegex(
+            V2CommitStoreError, "does not match canonical tip state"
+        ):
+            self.commit_second(altered)
+        self.assertEqual(self.store.get_tip()["height"], 1)
+
+    def test_height_two_accepts_exact_canonical_parent_state(self):
+        self.commit()
+        result = self.commit_second(self.state)
+        self.assertTrue(result["committed"])
+        self.assertFalse(result["finalized"])
+        self.assertEqual(self.store.get_tip()["height"], 2)
+        recovered = self.store.get_block(2)
+        self.assertEqual(recovered["state"], self.state)
 
 
 if __name__ == "__main__":
