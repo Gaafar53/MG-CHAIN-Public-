@@ -143,6 +143,14 @@ class PeerProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(PeerProtocolError, "JSON"):
             decode_frame(frame)
 
+    def test_encode_frame_rejects_non_finite_numbers(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(
+                    PeerProtocolError, "canonical JSON data"
+                ):
+                    encode_frame({"nested": {"value": value}})
+
     def test_frame_rejects_non_finite_json_numbers(self):
         payload = b'{"value":NaN}'
         frame = len(payload).to_bytes(4, "big") + payload
