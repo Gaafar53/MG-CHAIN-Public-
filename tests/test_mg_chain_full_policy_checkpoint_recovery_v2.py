@@ -27,7 +27,10 @@ from mg_chain_genesis_v2 import (
     build_genesis_manifest, genesis_manifest_hash, genesis_state,
 )
 from mg_chain_state_v2 import build_block_v2
-from mg_chain_fully_pinned_policy_recovery_gate_v2 import (\n    verify_fully_pinned_policy_aware_checkpointed_recovery_v2,\n)\nfrom mg_chain_policy_aware_recovery_gate_v2 import (
+from mg_chain_fully_pinned_policy_recovery_gate_v2 import (
+    verify_fully_pinned_policy_aware_checkpointed_recovery_v2,
+)
+from mg_chain_policy_aware_recovery_gate_v2 import (
     V2PolicyAwareRecoveryGateError,
     verify_policy_aware_checkpointed_recovery_v2,
 )
