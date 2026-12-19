@@ -21,20 +21,28 @@ class RoundChangeLockEvidenceTests(unittest.TestCase):
         }
         self.validators = ValidatorSet(public)
         self.ids = list(self.validators.validator_ids)
+        self.keys_by_id = {
+            "mgp1-" + hashlib.sha256(key.get_verifying_key().to_der()).hexdigest(): key
+            for key in self.keys
+        }
         self.parent = "c" * 64
         self.a = "a" * 64
         self.b = "b" * 64
 
-    def _proof(self, block_hash, round_number, *, height=21):
+    def _proof(self, block_hash, round_number, *, height=21, reporter_id=None):
+        reporter_id = reporter_id or self.ids[0]
+        selected_ids = [reporter_id] + [
+            identity for identity in self.ids if identity != reporter_id
+        ][:2]
         with tempfile.TemporaryDirectory() as tmp:
             journal = PhaseVoteJournal(str(Path(tmp) / "votes.sqlite"))
             votes = [
                 journal.sign_once(
-                    key, height=height, round_number=round_number,
-                    phase="PREVOTE", block_hash=block_hash,
-                    parent_hash=self.parent,
+                    self.keys_by_id[identity], height=height,
+                    round_number=round_number, phase="PREVOTE",
+                    block_hash=block_hash, parent_hash=self.parent,
                 )
-                for key in self.keys[:3]
+                for identity in selected_ids
             ]
         return {
             "height": height, "round": round_number,
@@ -124,7 +132,8 @@ class RoundChangeLockEvidenceTests(unittest.TestCase):
                     key, height=21, round_number=1, phase="PREVOTE",
                     block_hash=self.a, parent_hash=self.parent,
                 )
-                for key in self.keys[1:4]
+                for identity in self.ids[1:4]
+                for key in [self.keys_by_id[identity]]
             ]
         proof = {
             "height": 21, "round": 1,
@@ -146,7 +155,7 @@ class RoundChangeLockEvidenceTests(unittest.TestCase):
         with self.assertRaises(RoundChangeLockEvidenceError):
             verify_round_change_lock_evidence(
                 messages, self.validators, height=21, new_round=4,
-                lock_proofs_by_validator={self.ids[0]: self._proof(self.a, 1)},
+                lock_proofs_by_validator={self.ids[0]: self._proof(self.a, 1, reporter_id=self.ids[0])},
             )
 
 
