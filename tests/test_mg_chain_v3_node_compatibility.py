@@ -214,6 +214,36 @@ class V3IndependentJournalCompatibilityTests(unittest.TestCase):
                 expected_history_head_hash=self.appended["history_head_hash"],
             )
 
+    def test_malformed_signature_json_shape_fails_closed(self):
+        path = os.path.join(self.temp.name, "node-a.sqlite")
+        db = sqlite3.connect(path)
+        db.execute(
+            "UPDATE v3_validator_transitions SET signatures_json=? WHERE epoch=?",
+            (b'{}', 8),
+        )
+        db.commit()
+        db.close()
+        with self.assertRaises(V3TransitionJournalError):
+            self.journal_a.verify_history(
+                **self.trust,
+                expected_history_head_hash=self.appended["history_head_hash"],
+            )
+
+    def test_malformed_signature_json_fails_closed(self):
+        path = os.path.join(self.temp.name, "node-a.sqlite")
+        db = sqlite3.connect(path)
+        db.execute(
+            "UPDATE v3_validator_transitions SET signatures_json=? WHERE epoch=?",
+            (b'{invalid', 8),
+        )
+        db.commit()
+        db.close()
+        with self.assertRaises(V3TransitionJournalError):
+            self.journal_a.verify_history(
+                **self.trust,
+                expected_history_head_hash=self.appended["history_head_hash"],
+            )
+
     def test_reopened_independent_journals_preserve_verified_head(self):
         head = self.appended["history_head_hash"]
         reopened_a = self.make_journal("node-a.sqlite")
