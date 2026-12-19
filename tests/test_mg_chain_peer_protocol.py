@@ -127,7 +127,7 @@ class PeerProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(PeerProtocolError, "size limit"):
             encode_frame(oversized_message)
         with self.assertRaisesRegex(PeerProtocolError, "mismatch"):
-            decode_frame(encode_frame(message) + b"x")
+            decode_frame(encoded + b"x")
 
     def test_frame_rejects_duplicate_json_keys(self):
         payload = b'{"type":"PING","type":"STATUS"}'
