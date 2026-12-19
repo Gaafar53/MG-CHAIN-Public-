@@ -59,6 +59,28 @@ class V3ValidatorSetBoundVoteTests(unittest.TestCase):
         with self.assertRaisesRegex(V3VoteError, "identity"):
             validator_set_hash_v3(7, duplicated)
 
+    def test_rejects_unhashable_vote_phase_with_protocol_error(self):
+        with self.assertRaisesRegex(V3VoteError, "phase"):
+            create_vote_v3(
+                self.keys[0], self.public, validator_set_epoch=7,
+                height=12, round_number=0, phase=[],
+                block_hash="a" * 64, parent_hash="b" * 64,
+            )
+
+    def test_rejects_non_string_validator_identity_with_protocol_error(self):
+        altered = dict(self.vote)
+        altered["validator_id"] = []
+        with self.assertRaisesRegex(V3VoteError, "identity"):
+            verify_vote_v3(altered, self.public,
+                           expected_validator_set_epoch=7)
+
+    def test_rejects_non_string_signature_with_protocol_error(self):
+        altered = dict(self.vote)
+        altered["signature"] = b"not-a-json-string"
+        with self.assertRaisesRegex(V3VoteError, "signature"):
+            verify_vote_v3(altered, self.public,
+                           expected_validator_set_epoch=7)
+
     def test_rejects_non_member_signer(self):
         outsider = SigningKey.from_secret_exponent(88, curve=NIST256p)
         with self.assertRaisesRegex(V3VoteError, "active validator set"):
