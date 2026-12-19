@@ -124,7 +124,7 @@ class PeerProtocolTests(unittest.TestCase):
             decode_frame(frame)
 
     def test_frame_rejects_invalid_utf8(self):
-        payload = b'{"value":"\\xff"}'
+        payload = b'{"value":"\xff"}'
         frame = len(payload).to_bytes(4, "big") + payload
         with self.assertRaisesRegex(PeerProtocolError, "JSON"):
             decode_frame(frame)
