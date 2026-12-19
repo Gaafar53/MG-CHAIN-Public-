@@ -184,7 +184,7 @@ class ExternalHeadPinProviderTests(unittest.TestCase):
         successor = make_pin(
             1,
             checkpoint_record_hash_v2(
-                self.records[1], expected_chain_id=CHAIN_ID,
+                self.record_objects[1], expected_chain_id=CHAIN_ID,
                 expected_genesis_hash=GENESIS,
             ),
         )
