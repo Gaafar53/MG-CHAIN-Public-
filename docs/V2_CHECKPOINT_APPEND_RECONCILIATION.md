@@ -20,3 +20,10 @@ The caller must supply the same expected sequence, expected record hash, and can
 A signed latest-tip read proves only the provider's current authenticated tip. If the provider has advanced beyond the candidate, that read alone cannot establish whether the candidate was previously appended and later superseded, or never appended. The helper therefore returns `CONFLICT`, not a guessed historical answer. Resolving that case requires authenticated append-only history or an independently trusted audit log.
 
 The tests use an in-memory signing backend and ephemeral test keys only. They validate classification and fail-closed behavior, not durability, independent administration, linearizability, or anti-rollback protection. No concrete provider, credentials, private keys, node startup integration, consensus activation, or network service is added.
+
+
+## Authenticated history verification
+
+The authenticated provider adapter exposes `read_history_authenticated()` for a backend that implements `read_history_signed()`. It requires the complete sequence from bootstrap (sequence and height zero), verifies every signed envelope against pinned provider keys, checks contiguous sequence and height progression, validates each predecessor-record hash, and confirms that the final history item still equals a fresh authenticated current-tip read. Gaps, reordering, broken links, stale snapshots, malformed responses, and provider errors fail closed.
+
+This is a verification contract, not a storage implementation. A concrete backend must retain the complete history durably and append-only, authenticate its history response, and protect its monotonic state against rollback. The adapter's final-tip check detects a changing snapshot but cannot prove that a malicious provider did not erase an earlier history entry and present a self-consistent truncated history. Independent retention/anti-rollback evidence and an external audit remain mandatory.
