@@ -27,6 +27,8 @@ The proposed exact top-level fields are:
 - total_supply
 - allocations
 - validators
+- validator_set_epoch
+- validator_set_hash
 - activation_height
 - canonicalization
 - hash_algorithm
@@ -61,7 +63,7 @@ The manifest contains validator identity to public-key mappings only; private ke
 - The key algorithm, DER/SEC1 encoding, signature algorithm, and identity derivation must exactly match the V3 consensus crypto specification.
 - A valid manifest does not prove that validators are online, independently operated, or controlled by distinct parties.
 
-The initial validator set hash must be deterministic and included in the genesis commitment.
+The initial validator set hash must be deterministic and included in the genesis commitment. The V3 commit store must persist the genesis validator-set epoch and hash, then require the externally trusted transition-journal anchor to match both the genesis epoch and the hash recomputed from the supplied public keys. A valid but unrelated transition history must not authorize a block on this genesis.
 
 ## 5. Canonical hash
 
@@ -83,7 +85,7 @@ A pure V3 genesis-state function must derive:
 - the declared total supply;
 - deterministic initial state root.
 
-The state root must use a V3-specific domain and canonical state encoding. The derived account-balance sum must equal total supply. Genesis derivation must not write a database, sign votes, activate validators, or mutate a canonical tip.
+The derived account-balance sum must equal total supply. Genesis derivation must not write a database, sign votes, activate validators, or mutate a canonical tip.
 
 ## 7. Required tests
 
@@ -97,7 +99,8 @@ The state root must use a V3-specific domain and canonical state encoding. The d
 - V3 genesis hash/state-root domain separation from V1 and V2;
 - Python/JavaScript golden vectors;
 - altered allocation, validator key, or metadata changes the genesis hash;
-- no private-key fields are accepted.
+- no private-key fields are accepted;
+- reject a transition-journal trust anchor whose validator-set epoch or public-key hash differs from the committed Genesis validator set.
 
 ## 8. Decisions required before implementation
 
@@ -108,4 +111,4 @@ The following must be explicitly approved and must not be guessed:
 4. V3 genesis domain bytes and canonical field ordering.
 5. Whether activation height is fixed at one or selected by a future migration/activation process.
 
-This document is a reviewable design contract only. It does not create balances, enable transfers, establish consensus, or make MG Coin live or redeemable.
+This document is a reviewable design contract only. It does not create balances, establish consensus, or make MG Coin live or redeemable.

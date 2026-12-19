@@ -29,27 +29,22 @@ class V3SQLiteCommitStoreTests(unittest.TestCase):
         self.old = self.key_map(self.old_keys)
         self.new = self.key_map(self.new_keys)
         self.anchor = {
-            "trusted_initial_epoch": 3,
+            "trusted_initial_epoch": 0,
             "trusted_initial_validator_public_keys": self.old,
-            "expected_initial_validator_set_hash": validator_set_hash_v3(3, self.old),
+            "expected_initial_validator_set_hash": validator_set_hash_v3(0, self.old),
         }
         transition = build_validator_set_transition_v3(
-            self.old, self.new, current_epoch=3, activation_height=1)
+            self.old, self.new, current_epoch=0, activation_height=1)
         signatures = [sign_validator_set_transition_v3(
             key, transition, self.old) for key in self.old_keys[:3]]
         self.journal.append_transition(transition, signatures, **self.anchor)
         self.history_pin = self.journal.verify_history(
             **self.anchor)["history_head_hash"]
 
-        genesis_keys = {}
-        for i in range(1, 5):
-            key = SigningKey.from_secret_exponent(i, curve=NIST256p)
-            der = key.get_verifying_key().to_der()
-            genesis_keys[validator_id_v3(der)] = der
         self.manifest = build_genesis_manifest_v3(
             total_supply="1000",
             allocations={"mg3-test-alice": "900", "mg3-test-bob": "100"},
-            validator_public_keys=genesis_keys)
+            validator_public_keys=self.old)
         self.store = V3SQLiteCommitStore(self.db_path)
         self.store.initialize_genesis(self.manifest)
         self.parent_hash = self.store.read_head()["block_hash"]
@@ -70,7 +65,7 @@ class V3SQLiteCommitStoreTests(unittest.TestCase):
 
     def votes(self, phase):
         return [create_vote_v3(
-            key, self.new, validator_set_epoch=4, height=1, round_number=0,
+            key, self.new, validator_set_epoch=1, height=1, round_number=0,
             phase=phase, block_hash=self.block["block_hash"],
             parent_hash=self.parent_hash) for key in self.new_keys[:3]]
 
@@ -101,12 +96,81 @@ class V3SQLiteCommitStoreTests(unittest.TestCase):
 
     def test_invalid_quorum_does_not_change_persisted_tip(self):
         wrong = [create_vote_v3(
-            key, self.new, validator_set_epoch=4, height=1, round_number=0,
+            key, self.new, validator_set_epoch=1, height=1, round_number=0,
             phase="PRECOMMIT", block_hash="c" * 64,
             parent_hash=self.parent_hash) for key in self.new_keys[:3]]
         before = self.store.read_head()
         with self.assertRaises(V3CommitStoreError):
             self.commit(precommits=wrong)
+        after = self.store.read_head()
+        self.assertEqual(after["height"], before["height"])
+        self.assertEqual(after["block_hash"], before["block_hash"])
+
+    def test_rejects_transition_anchor_from_another_genesis_validator_set(self):
+        wrong_keys = [SigningKey.from_secret_exponent(i + 50, curve=NIST256p)
+                      for i in range(1, 5)]
+        wrong_set = self.key_map(wrong_keys)
+        wrong_anchor = {
+            "trusted_initial_epoch": 0,
+            "trusted_initial_validator_public_keys": wrong_set,
+            "expected_initial_validator_set_hash": validator_set_hash_v3(0, wrong_set),
+        }
+        wrong_journal = V3ValidatorTransitionJournal(
+            os.path.join(self.temp.name, "wrong-set-transitions.sqlite3"))
+        wrong_transition = build_validator_set_transition_v3(
+            wrong_set, self.new, current_epoch=0, activation_height=1)
+        wrong_signatures = [sign_validator_set_transition_v3(
+            key, wrong_transition, wrong_set) for key in wrong_keys[:3]]
+        wrong_journal.append_transition(
+            wrong_transition, wrong_signatures, **wrong_anchor)
+        wrong_history_pin = wrong_journal.verify_history(
+            **wrong_anchor)["history_head_hash"]
+        wrong_votes = [create_vote_v3(
+            key, self.new, validator_set_epoch=1, height=1, round_number=0,
+            phase=phase, block_hash=self.block["block_hash"],
+            parent_hash=self.parent_hash)
+            for phase in ("PREVOTE", "PRECOMMIT")
+            for key in self.new_keys[:3]]
+
+        before = self.store.read_head()
+        with self.assertRaises(V3CommitStoreError):
+            self.store.commit_candidate(
+                self.block, transition_journal=wrong_journal,
+                prevote_votes=wrong_votes[:3], precommit_votes=wrong_votes[3:],
+                **wrong_anchor, expected_history_head_hash=wrong_history_pin)
+        after = self.store.read_head()
+        self.assertEqual(after["height"], before["height"])
+        self.assertEqual(after["block_hash"], before["block_hash"])
+
+    def test_rejects_transition_anchor_with_wrong_genesis_epoch(self):
+        wrong_epoch_anchor = {
+            "trusted_initial_epoch": 1,
+            "trusted_initial_validator_public_keys": self.old,
+            "expected_initial_validator_set_hash": validator_set_hash_v3(1, self.old),
+        }
+        wrong_journal = V3ValidatorTransitionJournal(
+            os.path.join(self.temp.name, "wrong-epoch-transitions.sqlite3"))
+        wrong_transition = build_validator_set_transition_v3(
+            self.old, self.new, current_epoch=1, activation_height=1)
+        wrong_signatures = [sign_validator_set_transition_v3(
+            key, wrong_transition, self.old) for key in self.old_keys[:3]]
+        wrong_journal.append_transition(
+            wrong_transition, wrong_signatures, **wrong_epoch_anchor)
+        wrong_history_pin = wrong_journal.verify_history(
+            **wrong_epoch_anchor)["history_head_hash"]
+        wrong_votes = [create_vote_v3(
+            key, self.new, validator_set_epoch=2, height=1, round_number=0,
+            phase=phase, block_hash=self.block["block_hash"],
+            parent_hash=self.parent_hash)
+            for phase in ("PREVOTE", "PRECOMMIT")
+            for key in self.new_keys[:3]]
+
+        before = self.store.read_head()
+        with self.assertRaises(V3CommitStoreError):
+            self.store.commit_candidate(
+                self.block, transition_journal=wrong_journal,
+                prevote_votes=wrong_votes[:3], precommit_votes=wrong_votes[3:],
+                **wrong_epoch_anchor, expected_history_head_hash=wrong_history_pin)
         after = self.store.read_head()
         self.assertEqual(after["height"], before["height"])
         self.assertEqual(after["block_hash"], before["block_hash"])
