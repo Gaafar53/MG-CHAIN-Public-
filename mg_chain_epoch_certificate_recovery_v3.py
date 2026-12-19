@@ -3,6 +3,8 @@
 This joins the transition-journal projection to V3 vote-certificate checks.
 It does not activate validators, commit blocks, or establish finality.
 """
+import re
+
 from mg_chain_finality_v3 import V3CertificateError, verify_v3_phase_certificate
 from mg_chain_validator_transition_recovery_v3 import (
     V3TransitionRecoveryError, project_validator_set_for_height,
@@ -18,6 +20,11 @@ def _project_trusted_set(
     trusted_initial_validator_public_keys,
     expected_initial_validator_set_hash, expected_history_head_hash,
 ):
+    if (not isinstance(expected_history_head_hash, str)
+            or re.fullmatch(r"[0-9a-f]{64}", expected_history_head_hash) is None):
+        raise V3EpochCertificateRecoveryError(
+            "An externally pinned V3 transition history head hash is required"
+        )
     try:
         return project_validator_set_for_height(
             journal,
