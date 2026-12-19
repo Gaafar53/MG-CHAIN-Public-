@@ -79,7 +79,7 @@ class RoundManagerTests(unittest.TestCase):
         block = "a" * 64
         parent = "b" * 64
         self.lock_store.apply_prevote_quorum(
-            self._prevotes(block, parent), height=10, round_number=0,
+            self._prevotes(block, parent, height=10), height=10, round_number=0,
             block_hash=block, parent_hash=parent)
         before = self.lock_store.get_lock(10)
 
@@ -101,14 +101,14 @@ class RoundManagerTests(unittest.TestCase):
         self.assertFalse(result["finalized"])
         self.assertEqual(result["status"], "ROUND_ADVANCED_ONLY")
 
-    def _prevotes(self, block, parent):
+    def _prevotes(self, block, parent, height=9):
         from mg_chain_consensus_votes import PhaseVoteJournal
         votes = []
         for i, key in enumerate(self.keys[:3]):
             journal = PhaseVoteJournal(
                 str(Path(self.tmp.name) / f"prevote-{i}.sqlite"))
             votes.append(journal.sign_once(
-                key, height=9, round_number=0, phase="PREVOTE",
+                key, height=height, round_number=0, phase="PREVOTE",
                 block_hash=block, parent_hash=parent))
         return votes
 
