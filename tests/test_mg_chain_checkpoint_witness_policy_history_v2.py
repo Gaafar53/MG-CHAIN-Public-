@@ -102,20 +102,11 @@ class V2WitnessPolicyHistoryTests(unittest.TestCase):
             self.verify(history[:1], head)
 
     def test_sequence_gap_is_rejected(self):
-        history, head = self.valid_history()
+        first, first_hash = self.make_envelope(0, 0, None)
+        skipped, skipped_hash = self.make_envelope(2, 3, first_hash)
+        head = {"policy_sequence": 2, "record_hash": skipped_hash}
         with self.assertRaisesRegex(V2WitnessPolicyHistoryError, "sequence gap"):
-            self.verify([history[0], self.make_envelope(2, 3,
-                witness_policy_history_record_hash_v2(
-                    self.make_envelope(0, 0, None)[0] and {
-                        "schema_version": 1, "chain_id": self.chain_id,
-                        "genesis_hash": self.genesis_hash, "policy_sequence": 0,
-                        "effective_checkpoint_sequence": 0,
-                        "policy_hash": hashlib.sha256(canonical_witness_policy_bytes_v2(
-                            self.policy, checkpoint_sequence=0)).hexdigest(),
-                        "previous_policy_record_hash": None
-                    }, expected_chain_id=self.chain_id,
-                    expected_genesis_hash=self.genesis_hash,
-                ))[0]], head)
+            self.verify([first, skipped], head)
 
     def test_tampered_signature_is_rejected(self):
         history, head = self.valid_history()
