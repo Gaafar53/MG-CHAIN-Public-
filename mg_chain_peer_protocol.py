@@ -354,7 +354,9 @@ def verify_ack(hello, challenge, ack, trusted_servers):
 
 
 def encode_frame(message):
-    """Encode one canonical JSON message with a four-byte big-endian length."""
+    """Encode one canonical JSON object with a four-byte big-endian length."""
+    if not isinstance(message, dict):
+        raise PeerProtocolError("Peer frame must contain a JSON object")
     try:
         payload = _canonical(message)
     except (TypeError, ValueError) as error:
