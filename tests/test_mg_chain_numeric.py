@@ -21,6 +21,10 @@ class NumericEncodingTests(unittest.TestCase):
         with self.assertRaises(NumericEncodingError):
             parse_uint256(str(UINT256_MAX + 1))
 
+    def test_rejects_extremely_long_uint256_input_without_leaking_value_error(self):
+        with self.assertRaises(NumericEncodingError):
+            parse_uint256("9" * 5000)
+
     def test_one_whole_mg_is_18_decimal_base_units(self):
         self.assertEqual(parse_token_amount("1"), 10**18)
         self.assertEqual(format_token_amount(10**18), "1")
@@ -43,6 +47,10 @@ class NumericEncodingTests(unittest.TestCase):
     def test_rejects_amount_overflow(self):
         with self.assertRaises(NumericEncodingError):
             parse_token_amount(str(UINT256_MAX // (10**18) + 1))
+
+    def test_rejects_extremely_long_token_amount_without_leaking_value_error(self):
+        with self.assertRaises(NumericEncodingError):
+            parse_token_amount("9" * 5000)
 
 
 if __name__ == "__main__":
