@@ -208,7 +208,7 @@ class V2CommitStoreTests(unittest.TestCase):
 
     def test_higher_round_commit_rejects_unverified_caller_claim(self):
         evidence = {"valid": True, "height": 1, "new_round": 1}
-        with self.assertRaisesRegex(V2CommitStoreError, "Complete signed round-change evidence"):
+        with self.assertRaisesRegex(V2CommitStoreError, "complete signed round-change evidence"):
             self.store.commit_block_v2(
                 self.block, self.votes("PREVOTE", round_number=1),
                 self.votes("PRECOMMIT", round_number=1),
