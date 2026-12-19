@@ -81,6 +81,13 @@ class V3ValidatorSetBoundVoteTests(unittest.TestCase):
             verify_vote_v3(altered, self.public,
                            expected_validator_set_epoch=7)
 
+    def test_rejects_oversized_signature_before_base64_decode(self):
+        altered = dict(self.vote)
+        altered["signature"] = "A" * 129
+        with self.assertRaisesRegex(V3VoteError, "bounded base64"):
+            verify_vote_v3(altered, self.public,
+                           expected_validator_set_epoch=7)
+
     def test_rejects_non_member_signer(self):
         outsider = SigningKey.from_secret_exponent(88, curve=NIST256p)
         with self.assertRaisesRegex(V3VoteError, "active validator set"):
