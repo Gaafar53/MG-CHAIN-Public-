@@ -20,7 +20,7 @@ def verify_v3_phase_certificate(
     """Verify a distinct-signer quorum for one exact V3 phase and target."""
     if type(expected_validator_set_epoch) is not int or expected_validator_set_epoch < 0:
         raise V3CertificateError("Invalid expected validator-set epoch")
-    if phase not in {"PREVOTE", "PRECOMMIT"}:
+    if not isinstance(phase, str) or phase not in {"PREVOTE", "PRECOMMIT"}:
         raise V3CertificateError("Unsupported V3 certificate phase")
     if type(height) is not int or height < 1:
         raise V3CertificateError("Certificate height must be positive")
@@ -36,6 +36,8 @@ def verify_v3_phase_certificate(
         raise V3CertificateError("V3 validator set must satisfy N = 3f + 1")
     if not isinstance(votes, list):
         raise V3CertificateError("V3 certificate votes must be a list")
+    if len(votes) > len(validator_public_keys):
+        raise V3CertificateError("Certificate has more votes than active validators")
 
     try:
         set_hash = validator_set_hash_v3(
@@ -49,6 +51,8 @@ def verify_v3_phase_certificate(
         if not isinstance(vote, dict) or vote.get("phase") != phase:
             raise V3CertificateError("Certificate contains a wrong vote phase")
         identity = vote.get("validator_id")
+        if not isinstance(identity, str):
+            raise V3CertificateError("Certificate validator identity must be a string")
         if identity in seen:
             raise V3CertificateError("Certificate contains a duplicate validator")
         if (vote.get("network") != NETWORK
