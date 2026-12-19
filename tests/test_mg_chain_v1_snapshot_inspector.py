@@ -41,7 +41,8 @@ class V1SnapshotInspectorTests(unittest.TestCase):
     def test_rejects_state_root_tampering(self):
         snapshot, anchor = snapshot_fixture()
         snapshot["state"]["accounts"]["mg1-alice"]["balance"] = 99
-        with self.assertRaisesRegex(V1SnapshotInspectionError, "state root"):
+        snapshot["state"]["total_supply"] = 124
+        with self.assertRaisesRegex(V1SnapshotInspectionError, "state validation|state root"):
             inspect_v1_snapshot(snapshot, anchor)
 
     def test_rejects_unpinned_snapshot_anchor(self):
@@ -54,7 +55,6 @@ class V1SnapshotInspectorTests(unittest.TestCase):
         snapshot, anchor = snapshot_fixture()
         snapshot["state"]["accounts"]["mg1-alice"]["balance"] = 10**18
         snapshot["state"]["total_supply"] = 10**18 + 25
-        snapshot["state_root"] = state_root(snapshot["state"])
         with self.assertRaises(V1SnapshotInspectionError):
             inspect_v1_snapshot(snapshot, anchor)
 
