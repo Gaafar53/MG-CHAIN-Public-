@@ -93,6 +93,32 @@ class V3IndependentJournalCompatibilityTests(unittest.TestCase):
         self.assertFalse(result_a["committed"])
         self.assertFalse(result_b["finalized"])
 
+    def test_divergent_valid_journal_fails_external_history_pin(self):
+        alternate_keys = [SigningKey.from_secret_exponent(i + 240, curve=NIST256p)
+                          for i in range(1, 5)]
+        alternate = self.key_map(alternate_keys)
+        divergent = self.make_journal("node-divergent.sqlite")
+        proposal = build_validator_set_transition_v3(
+            self.old, alternate, current_epoch=7, activation_height=120)
+        signatures = [
+            sign_validator_set_transition_v3(key, proposal, self.old)
+            for key in self.old_keys[:3]
+        ]
+        divergent.append_transition(proposal, signatures, **self.trust)
+        divergent_head = divergent.verify_history(**self.trust)["history_head_hash"]
+        self.assertNotEqual(divergent_head, self.appended["history_head_hash"])
+        with self.assertRaises(V3HeightCertificateError):
+            self.verify(divergent, self.votes(), self.appended["history_head_hash"])
+
+    def test_duplicate_transition_append_is_rejected_without_history_change(self):
+        before = self.journal_a.verify_history(**self.trust)["history_head_hash"]
+        with self.assertRaises(V3TransitionJournalError):
+            self.journal_a.append_transition(
+                self.proposal, self.signatures, **self.trust,
+                expected_history_head_hash=before)
+        after = self.journal_a.verify_history(**self.trust)["history_head_hash"]
+        self.assertEqual(before, after)
+
     def test_missing_transition_fails_external_history_pin(self):
         missing = self.make_journal("node-missing.sqlite")
         with self.assertRaises(V3HeightCertificateError):
