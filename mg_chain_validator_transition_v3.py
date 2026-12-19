@@ -19,7 +19,7 @@ from mg_chain_consensus_votes_v3 import (
     validator_id_v3, validator_set_hash_v3,
 )
 
-DOMAIN = b"MG-CHAIN-VALIDATOR-SET-TRANSITION-v3\\x00"
+DOMAIN = b"MG-CHAIN-VALIDATOR-SET-TRANSITION-v3" + bytes((0,))
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 TRANSITION_FIELDS = {
     "network", "chain_id", "protocol_version",
