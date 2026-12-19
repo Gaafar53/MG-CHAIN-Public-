@@ -5,10 +5,7 @@ import unittest
 
 from mg_chain_crypto import NIST256p, SigningKey
 from mg_chain_checkpoint_record_v2 import checkpoint_record_hash_v2, parse_checkpoint_record_json_v2
-from mg_chain_checkpoint_provider_v2 import (
-    V2CheckpointConflict,
-    advance_checkpoint_v2,
-)
+from mg_chain_checkpoint_provider_v2 import advance_checkpoint_v2
 from mg_chain_checkpoint_authenticated_adapter_v2 import (
     V2AuthenticatedCheckpointProviderAdapter,
 )
