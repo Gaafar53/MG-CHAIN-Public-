@@ -60,6 +60,13 @@ def verify_round_change_lock_evidence(
             raise RoundChangeLockEvidenceError(
                 f"Invalid lock proof reported by {identity}"
             ) from error
+        proof_signers = {
+            vote["validator_id"] for vote in lock_proofs_by_validator[identity]["prevotes"]
+        }
+        if identity not in proof_signers:
+            raise RoundChangeLockEvidenceError(
+                f"Lock proof does not include reporting validator {identity}"
+            )
         verified.append({
             "validator_id": identity, "round": result["round"],
             "block_hash": result["block_hash"],
