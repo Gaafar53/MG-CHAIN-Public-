@@ -146,7 +146,7 @@ class V2AuthenticatedCheckpointAdapterTests(unittest.TestCase):
 
     def test_read_rejects_tampered_signature(self):
         envelope = json.loads(self.backend.sign_record(self.bootstrap))
-        envelope["record"]["height"] = 1
+        envelope["record"]["block_hash"] = "c" * 64
         self.backend.current = self.backend.canonical(envelope)
         with self.assertRaisesRegex(ValueError, "signature verification failed"):
             self.adapter.read_current_authenticated()
