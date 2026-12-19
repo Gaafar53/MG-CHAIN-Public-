@@ -121,19 +121,21 @@ class SQLiteWitnessJournalV2:
         return connection
 
     def _initialize(self):
+        connection = self._connect()
         try:
-            with self._connect() as connection:
-                connection.execute("""
-                    CREATE TABLE IF NOT EXISTS witness_journal_v2 (
-                        journal_sequence INTEGER PRIMARY KEY,
-                        witness_id TEXT NOT NULL,
-                        entry_json TEXT NOT NULL,
-                        signature_hex TEXT NOT NULL,
-                        entry_hash TEXT NOT NULL UNIQUE
-                    )
-                """)
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS witness_journal_v2 (
+                    journal_sequence INTEGER PRIMARY KEY,
+                    witness_id TEXT NOT NULL,
+                    entry_json TEXT NOT NULL,
+                    signature_hex TEXT NOT NULL,
+                    entry_hash TEXT NOT NULL UNIQUE
+                )
+            """)
         except sqlite3.Error as error:
             raise V2WitnessJournalError("Could not initialize witness journal") from error
+        finally:
+            connection.close()
 
     def append_pin(self, pin, *, expected_journal_sequence, expected_entry_hash):
         """Atomically append exactly one next checkpoint pin and return its receipt."""
