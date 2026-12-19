@@ -39,6 +39,20 @@ def _json_bytes(value):
         raise V2CommitStoreError("Commit contains invalid canonical JSON") from error
 
 
+def _evidence_identity_bytes(value):
+    """Canonicalize evidence semantics while ignoring ECDSA signature randomness."""
+    def normalize(item):
+        if isinstance(item, dict):
+            return {key: normalize(child) for key, child in item.items()
+                    if key != "signature"}
+        if isinstance(item, list):
+            normalized = [normalize(child) for child in item]
+            return sorted(normalized, key=_json_bytes)
+        return item
+
+    return _json_bytes(normalize(value))
+
+
 class V2CommitStore:
     """SQLite-backed canonical v2 chain with atomic tip advancement."""
 
@@ -161,7 +175,13 @@ class V2CommitStore:
                 if existing is not None and existing[0] == block["block_hash"]:
                     if (bytes(existing[1]) != records[0]
                             or bytes(existing[2]) != records[1]
-                            or existing[3] != calculated_root):
+                            or existing[3] != calculated_root
+                            or _evidence_identity_bytes(json.loads(existing[4]))
+                                != _evidence_identity_bytes(prevote_votes)
+                            or _evidence_identity_bytes(json.loads(existing[5]))
+                                != _evidence_identity_bytes(precommit_votes)
+                            or _evidence_identity_bytes(json.loads(existing[6]))
+                                != _evidence_identity_bytes(round_change_evidence)):
                         raise V2CommitStoreError(
                             "Stored block does not match the revalidated commit candidate"
                         )
