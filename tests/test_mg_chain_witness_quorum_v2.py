@@ -134,6 +134,14 @@ class WitnessQuorumVerifierTests(unittest.TestCase):
                 ["witness-0", "witness-1", "witness-2"]
             ), keys=keys)
 
+    def test_duplicate_public_keys_cannot_count_as_independent_witnesses(self):
+        keys = dict(self.public_keys)
+        keys["witness-3"] = keys["witness-0"]
+        with self.assertRaisesRegex(V2WitnessQuorumError, "duplicate public keys"):
+            self.verify(self.signatures_for(
+                ["witness-0", "witness-1", "witness-2"]
+            ), keys=keys)
+
     def test_malformed_public_key_is_rejected(self):
         keys = dict(self.public_keys)
         keys["witness-3"] = b"short"
