@@ -63,6 +63,89 @@ class V2AuthenticatedCheckpointProviderAdapter:
             expected_genesis_hash=self._genesis_hash,
         )
 
+    def read_history_authenticated(self):
+        """Return the complete authenticated history from bootstrap to current tip.
+
+        The backend must return every signed record in sequence order from
+        sequence zero. This detects gaps, reordering, and broken predecessor
+        links. A final current-tip read detects a history snapshot that became
+        stale while it was being fetched. The backend must still guarantee
+        durable append-only retention; signatures alone cannot prevent rollback.
+        """
+        read_history = getattr(self._backend, "read_history_signed", None)
+        if not callable(read_history):
+            raise V2CheckpointProviderError(
+                "Backend does not provide authenticated checkpoint history"
+            )
+        try:
+            envelopes = read_history()
+        except Exception as error:
+            raise V2CheckpointProviderError(
+                "Signed checkpoint backend history read failed"
+            ) from error
+        if not isinstance(envelopes, (list, tuple)):
+            raise V2CheckpointProviderError(
+                "Signed checkpoint backend returned malformed history"
+            )
+
+        records = []
+        previous = None
+        previous_hash = None
+        for expected_sequence, envelope in enumerate(envelopes):
+            verified = self._verify_envelope(envelope)
+            record = verified["record"]
+            if record["sequence"] != expected_sequence:
+                raise V2CheckpointProviderError(
+                    "Authenticated checkpoint history has a sequence gap or reordering"
+                )
+            if expected_sequence == 0:
+                if record["height"] != 0 or record["previous_record_hash"] is not None:
+                    raise V2CheckpointProviderError(
+                        "Authenticated checkpoint history has an invalid bootstrap record"
+                    )
+            else:
+                if (record["height"] != previous["height"] + 1
+                        or record["previous_record_hash"] != previous_hash):
+                    raise V2CheckpointProviderError(
+                        "Authenticated checkpoint history has a broken predecessor link"
+                    )
+            records.append(canonical_checkpoint_record_bytes_v2(
+                record, expected_chain_id=self._chain_id,
+                expected_genesis_hash=self._genesis_hash,
+            ))
+            previous = record
+            previous_hash = checkpoint_record_hash_v2(
+                record, expected_chain_id=self._chain_id,
+                expected_genesis_hash=self._genesis_hash,
+            )
+
+        try:
+            current_envelope = self._backend.read_current_signed()
+        except Exception as error:
+            raise V2CheckpointProviderError(
+                "Signed checkpoint backend tip read failed after history retrieval"
+            ) from error
+        if not records:
+            if current_envelope is not None:
+                raise V2CheckpointProviderError(
+                    "Authenticated checkpoint history is empty but provider tip is initialized"
+                )
+        else:
+            if current_envelope is None:
+                raise V2CheckpointProviderError(
+                    "Authenticated checkpoint history exists but provider tip is empty"
+                )
+            current = self._verify_envelope(current_envelope)["record"]
+            last = parse_checkpoint_record_json_v2(
+                records[-1], expected_chain_id=self._chain_id,
+                expected_genesis_hash=self._genesis_hash,
+            )
+            if current != last:
+                raise V2CheckpointProviderError(
+                    "Authenticated checkpoint history is stale or does not end at provider tip"
+                )
+        return tuple(records)
+
     def reconcile_append_outcome(
         self, *, expected_sequence, expected_record_hash, next_record_bytes,
     ):
