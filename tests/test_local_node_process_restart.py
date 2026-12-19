@@ -42,7 +42,9 @@ class LocalNodeProcessRestartTests(unittest.TestCase):
         output = []
         port = None
         try:
-            while port is None:
+            while port is None or not any(
+                item.startswith("Peer ID: ") for item in output
+            ):
                 try:
                     line = lines.get(timeout=10)
                 except queue.Empty:
