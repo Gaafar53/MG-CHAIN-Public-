@@ -3,8 +3,6 @@
 This module derives which verified validator set is scheduled for a height.
 It does not activate a set, validate block votes, or alter V2 recovery.
 """
-import json
-
 from mg_chain_validator_transition_journal_v3 import (
     V3TransitionJournalError, V3ValidatorTransitionJournal,
 )
@@ -32,35 +30,25 @@ def project_validator_set_for_height(
     if not isinstance(journal, V3ValidatorTransitionJournal):
         raise V3TransitionRecoveryError("A trusted V3 transition journal is required")
 
-    db = journal._connect()
     try:
-        db.execute("BEGIN")
-        rows = db.execute(
-            "SELECT epoch, previous_record_hash, record_hash, transition_json, signatures_json "
-            "FROM v3_validator_transitions ORDER BY epoch"
-        ).fetchall()
-        try:
-            verified = journal._verify_rows(
-                rows,
-                trusted_initial_epoch=trusted_initial_epoch,
-                trusted_initial_validator_public_keys=trusted_initial_validator_public_keys,
-                expected_initial_validator_set_hash=expected_initial_validator_set_hash,
-                expected_history_head_hash=expected_history_head_hash,
-            )
-        except V3TransitionJournalError as error:
-            raise V3TransitionRecoveryError(
-                "Transition journal failed trusted recovery verification"
-            ) from error
-    finally:
-        db.rollback()
-        db.close()
+        history = journal.read_verified_history(
+            trusted_initial_epoch=trusted_initial_epoch,
+            trusted_initial_validator_public_keys=trusted_initial_validator_public_keys,
+            expected_initial_validator_set_hash=expected_initial_validator_set_hash,
+            expected_history_head_hash=expected_history_head_hash,
+        )
+    except V3TransitionJournalError as error:
+        raise V3TransitionRecoveryError(
+            "Transition journal failed trusted recovery verification"
+        ) from error
+    verified = history["state"]
+    transitions = history["transitions"]
 
     validators = dict(trusted_initial_validator_public_keys)
     epoch = trusted_initial_epoch
     set_hash = expected_initial_validator_set_hash
     applied = 0
-    for row in rows:
-        transition = json.loads(row[3])
+    for transition in transitions:
         if height < transition["activation_height"]:
             break
         validators = journal._decode_next_keys(transition)
