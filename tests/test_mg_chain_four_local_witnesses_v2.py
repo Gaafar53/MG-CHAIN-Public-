@@ -21,7 +21,7 @@ from mg_chain_witness_quorum_v2 import (
 
 CHAIN_ID = 7737005
 GENESIS = "a" * 64
-DOMAIN = b"MG-CHAIN-V2-WITNESS-HEAD-PIN\\x00"
+DOMAIN = b"MG-CHAIN-V2-WITNESS-HEAD-PIN\x00"
 
 
 def canonical_pin(pin):
