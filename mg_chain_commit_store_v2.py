@@ -17,6 +17,12 @@ from mg_chain_finality_v2 import (
 )
 from mg_chain_pipeline_v2 import V2PipelineError, validate_and_stage_block_v2
 from mg_chain_state_v2 import V2ValidationError, state_root_v2, validate_block_v2, validate_state_v2
+from mg_chain_round_change_v2 import (
+    V2RoundChangeError, verify_v2_round_change_certificate,
+)
+from mg_chain_safe_proposal_v2 import (
+    V2ProposalSelectionError, select_locked_proposal_target_v2,
+)
 
 MAX_RECORD_BYTES = 16 * 1024 * 1024
 
@@ -51,9 +57,17 @@ class V2CommitStore:
                     block_json BLOB NOT NULL,
                     state_json BLOB NOT NULL,
                     prevotes_json BLOB NOT NULL,
-                    precommits_json BLOB NOT NULL
+                    precommits_json BLOB NOT NULL,
+                    round_change_json BLOB NOT NULL DEFAULT '{}'
                 )
             """)
+            columns = {
+                row[1] for row in db.execute("PRAGMA table_info(v2_blocks)")
+            }
+            if "round_change_json" not in columns:
+                db.execute(
+                    "ALTER TABLE v2_blocks ADD COLUMN round_change_json BLOB NOT NULL DEFAULT '{}'"
+                )
             db.execute("""
                 CREATE TABLE IF NOT EXISTS v2_tip (
                     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -82,14 +96,29 @@ class V2CommitStore:
         """Revalidate and atomically commit one exact next canonical block."""
         if type(round_number) is not int or round_number < 0:
             raise V2CommitStoreError("Round must be a non-negative integer")
-        if round_number != 0:
-            # Do not trust caller-constructed dictionaries such as
-            # {"valid": true}. A future implementation must verify and persist
-            # the complete signed certificate and lock proofs atomically.
-            raise V2CommitStoreError(
-                "Higher-round commits are disabled until signed round-change "
-                "evidence is independently verified and durably persisted"
-            )
+        round_change_evidence = round_change_evidence or {}
+        if not isinstance(round_change_evidence, dict):
+            raise V2CommitStoreError("Round-change evidence bundle must be an object")
+        if round_number == 0:
+            if round_change_evidence:
+                raise V2CommitStoreError("Round zero must not carry round-change evidence")
+            verified_round_change = None
+        else:
+            if set(round_change_evidence) != {"messages", "lock_proofs_by_validator"}:
+                raise V2CommitStoreError("Complete signed round-change evidence is required")
+            try:
+                verified_round_change = verify_v2_round_change_certificate(
+                    round_change_evidence["messages"], validator_public_keys,
+                    height=expected_height, new_round=round_number,
+                    lock_proofs_by_validator=round_change_evidence["lock_proofs_by_validator"],
+                )
+                select_locked_proposal_target_v2(
+                    verified_round_change,
+                    proposed_block_hash=block["block_hash"],
+                    parent_hash=block["parent_hash"],
+                )
+            except (V2RoundChangeError, V2ProposalSelectionError, KeyError, TypeError) as error:
+                raise V2CommitStoreError("Invalid higher-round safe-value evidence") from error
         try:
             candidate = validate_and_stage_block_v2(
                 block, prevote_votes, validator_public_keys, parent_state,
@@ -116,6 +145,7 @@ class V2CommitStore:
         records = [
             _json_bytes(block), _json_bytes(candidate["candidate_state"]),
             _json_bytes(prevote_votes), _json_bytes(precommit_votes),
+            _json_bytes(round_change_evidence),
         ]
         if max(map(len, records)) > MAX_RECORD_BYTES:
             raise V2CommitStoreError("Commit record exceeds size limit")
@@ -124,13 +154,17 @@ class V2CommitStore:
             with self._connect() as db:
                 db.execute("BEGIN IMMEDIATE")
                 existing = db.execute(
-                    "SELECT block_hash, block_json, state_json, state_root "
+                    "SELECT block_hash, block_json, state_json, state_root, "
+                    "prevotes_json, precommits_json, round_change_json "
                     "FROM v2_blocks WHERE height=?", (block["height"],)
                 ).fetchone()
                 if existing is not None and existing[0] == block["block_hash"]:
                     if (bytes(existing[1]) != records[0]
                             or bytes(existing[2]) != records[1]
-                            or existing[3] != calculated_root):
+                            or existing[3] != calculated_root
+                            or bytes(existing[4]) != records[2]
+                            or bytes(existing[5]) != records[3]
+                            or bytes(existing[6]) != records[4]):
                         raise V2CommitStoreError(
                             "Stored block does not match the revalidated commit candidate"
                         )
@@ -186,10 +220,10 @@ class V2CommitStore:
                 db.execute(
                     """INSERT INTO v2_blocks
                     (height, block_hash, parent_hash, state_root, block_json,
-                     state_json, prevotes_json, precommits_json)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                     state_json, prevotes_json, precommits_json, round_change_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (block["height"], block["block_hash"], block["parent_hash"],
-                     calculated_root, records[0], records[1], records[2], records[3]),
+                     calculated_root, records[0], records[1], records[2], records[3], records[4]),
                 )
                 db.execute(
                     """INSERT INTO v2_tip(singleton,height,block_hash) VALUES (1,?,?)
@@ -211,6 +245,7 @@ class V2CommitStore:
             "canonical_chain_changed": True, "height": block["height"],
             "block_hash": block["block_hash"], "state_root": calculated_root,
             "precommit_quorum_verified": True,
+            "round_change_verified": round_number > 0,
         }
 
     def verify_recovery(self):
@@ -277,7 +312,7 @@ class V2CommitStore:
     def get_block(self, height):
         with self._connect() as db:
             row = db.execute(
-                "SELECT block_hash,parent_hash,block_json,state_json,state_root,prevotes_json,precommits_json "
+                "SELECT block_hash,parent_hash,block_json,state_json,state_root,prevotes_json,precommits_json,round_change_json "
                 "FROM v2_blocks WHERE height=?", (height,)
             ).fetchone()
         if row is None:
@@ -286,6 +321,7 @@ class V2CommitStore:
             stored_hash, stored_parent = row[0], row[1]
             block, state = json.loads(row[2]), json.loads(row[3])
             state_root, prevotes, precommits = row[4], json.loads(row[5]), json.loads(row[6])
+            round_change_evidence = json.loads(row[7])
             validate_block_v2(
                 block, expected_height=height,
                 expected_parent_hash=stored_parent,
@@ -301,6 +337,7 @@ class V2CommitStore:
         return {
             "block": block, "state": state, "state_root": state_root,
             "prevotes": prevotes, "precommits": precommits,
+            "round_change_evidence": round_change_evidence,
             "committed": True, "finalized": False,
         }
 
