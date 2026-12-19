@@ -14,6 +14,15 @@ import mg_chain_consensus_votes_v2 as votes_v2
 from mg_chain_genesis_v2 import build_genesis_manifest, genesis_manifest_hash, genesis_state
 from mg_chain_state_v2 import build_block_v2
 from mg_chain_round_change_v2 import sign_v2_round_change
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from mg_chain_checkpoint_record_v2 import checkpoint_record_hash_v2
+from mg_chain_witness_quorum_v2 import verify_witness_quorum_v2
+from mg_chain_witness_recovery_adapter_v2 import (
+    trusted_recovery_tip_from_witness_quorum_v2,
+)
+
 from mg_chain_trusted_recovery_v2 import (
     V2TrustedRecoveryError, verify_trusted_recovery_v2,
 )
@@ -374,6 +383,110 @@ class V2TrustedRecoveryTests(unittest.TestCase):
         self.assertEqual(result["height"], 2)
         self.assertEqual(result["block_count"], 2)
         self.assertEqual(result["tip_hash"], second_block["block_hash"])
+
+
+    def test_witness_quorum_checkpoint_rejects_rolled_back_snapshot(self):
+        self.commit()
+        first_hash = self.block["block_hash"]
+        snapshot_path = str(Path(self.temp.name) / "quorum-pinned-old-snapshot.sqlite3")
+        source = sqlite3.connect(self.path)
+        snapshot = sqlite3.connect(snapshot_path)
+        try:
+            source.backup(snapshot)
+        finally:
+            snapshot.close()
+            source.close()
+
+        first_state = self.store.get_block(1)["state"]
+        second_block = build_block_v2(
+            height=2, parent_hash=first_hash,
+            proposer_id=next(iter(self.validators)), transactions=[],
+        )
+        self.store.commit_block_v2(
+            second_block,
+            self.votes_for("PREVOTE", second_block, 2, first_hash),
+            self.votes_for("PRECOMMIT", second_block, 2, first_hash),
+            self.validators, first_state, expected_height=2,
+            expected_parent_hash=first_hash, round_number=0,
+        )
+
+        # Build a canonical external record for the actual height-two block.
+        bootstrap = {
+            "schema_version": 1, "chain_id": 7737005,
+            "genesis_hash": self.genesis_hash, "height": 0,
+            "block_hash": None, "sequence": 0,
+            "previous_record_hash": None,
+        }
+        record = {
+            "schema_version": 1, "chain_id": 7737005,
+            "genesis_hash": self.genesis_hash, "height": 2,
+            "block_hash": second_block["block_hash"], "sequence": 1,
+            "previous_record_hash": checkpoint_record_hash_v2(
+                bootstrap, expected_chain_id=7737005,
+                expected_genesis_hash=self.genesis_hash,
+            ),
+        }
+        pin = {
+            "chain_id": 7737005, "genesis_hash": self.genesis_hash,
+            "sequence": 1,
+            "record_hash": checkpoint_record_hash_v2(
+                record, expected_chain_id=7737005,
+                expected_genesis_hash=self.genesis_hash,
+            ),
+        }
+        private_keys = {
+            f"witness-{index}": Ed25519PrivateKey.generate()
+            for index in range(4)
+        }
+        public_keys = {
+            identity: key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            for identity, key in private_keys.items()
+        }
+        message = (
+            b"MG-CHAIN-V2-WITNESS-HEAD-PIN\x00"
+            + json.dumps(
+                pin, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=True, allow_nan=False,
+            ).encode("ascii")
+        )
+        signatures = [
+            {"witness_id": identity, "signature": private_keys[identity].sign(message).hex()}
+            for identity in ("witness-0", "witness-1", "witness-2")
+        ]
+        quorum = verify_witness_quorum_v2(
+            pin, signatures, public_keys,
+            expected_chain_id=7737005,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        expected_tip = trusted_recovery_tip_from_witness_quorum_v2(
+            pin, record, quorum,
+            expected_chain_id=7737005,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        self.assertEqual(expected_tip, {
+            "height": 2, "block_hash": second_block["block_hash"],
+        })
+        self.assertFalse(quorum["rollback_resistant"])
+        self.assertFalse(quorum["witness_state_independence_established"])
+        self.assertFalse(quorum["finalized"])
+
+        # Replace the current database with the internally valid height-one copy.
+        self.store = None
+        for suffix in ("-wal", "-shm"):
+            sidecar = self.path + suffix
+            if Path(sidecar).exists():
+                Path(sidecar).unlink()
+        shutil.copy2(snapshot_path, self.path)
+        self.store = V2CommitStore(self.path)
+        self.assertEqual(self.store.get_tip()["height"], 1)
+        with self.assertRaisesRegex(
+            V2TrustedRecoveryError, "behind the external rollback checkpoint"
+        ):
+            self.verify(expected_tip=expected_tip)
+
 
 
 if __name__ == "__main__":
