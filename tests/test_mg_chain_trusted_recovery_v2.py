@@ -147,7 +147,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
 
     def test_nonzero_round_commit_is_blocked_before_untrusted_persistence(self):
         evidence = {"valid": True, "height": 1, "new_round": 1}
-        with self.assertRaisesRegex(Exception, "Complete signed round-change evidence"):
+        with self.assertRaisesRegex(Exception, "complete signed round-change evidence"):
             self.store.commit_block_v2(
                 self.block, self.votes("PREVOTE", 1), self.votes("PRECOMMIT", 1),
                 self.validators, self.genesis, expected_height=1,
