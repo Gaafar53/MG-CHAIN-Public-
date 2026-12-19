@@ -206,6 +206,10 @@ This specification is ready for implementation planning only when the locking ru
 
 The implementation is not complete until the protocol passes the multi-process fault-injection test plan, canonical commits are atomic and recoverable, and independent operators can run validators.
 
+### 14B. Restart-persistence regression coverage
+
+The V2 journal test suite now includes explicit restart regressions for two safety properties: a validator cannot sign a conflicting PREVOTE in an already-used height/round slot after reopening the journal, and a persisted height lock continues to reject a conflicting higher-round PREVOTE after reopening. These tests exercise durable local journal behavior only; they do not establish distributed consensus, unlock safety, or block finality.
+
 ### 14A. Integration gap found during code review
 
 The current lock store can replace a lock with a conflicting target when it receives a strictly higher-round PREVOTE quorum for the same height and parent. Separately, the round manager verifies and records a destination-round certificate but deliberately does not alter the lock. There is not yet a single protocol transition that validates the round-change certificate, evaluates all reported locks, selects the safe proposal target, and authorizes a higher-round PREVOTE under one reviewed rule.
