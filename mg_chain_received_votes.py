@@ -5,6 +5,7 @@ stored. A validator can occupy one vote slot (height, round, phase) only once.
 This journal is not a commit or finality mechanism.
 """
 import json
+from contextlib import closing
 import sqlite3
 from pathlib import Path
 
@@ -27,7 +28,7 @@ class ReceivedVoteStore:
         self.path = str(Path(path))
         self.validator_set = validator_set
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""
