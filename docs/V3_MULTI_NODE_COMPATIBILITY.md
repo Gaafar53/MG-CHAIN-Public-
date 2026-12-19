@@ -14,7 +14,10 @@ Additional cases replay two sequential transitions across both journals, check
 both activation boundaries, reopen the database objects to verify durable
 history-head agreement, and reject malformed stored JSON shapes with a bounded
 domain error. Negative cases also cover a missing transition and a tampered
-journal copy; both fail closed against the externally pinned history head.
+journal copy; both fail closed against the externally pinned history head. A
+separate valid-but-divergent transition history is also rejected when its
+head does not match the trusted external pin. Duplicate transition appends are
+rejected, and the verified history head is checked to remain unchanged.
 
 ## Scope and limitations
 
