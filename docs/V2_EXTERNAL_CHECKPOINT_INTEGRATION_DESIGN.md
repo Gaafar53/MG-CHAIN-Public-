@@ -1,0 +1,90 @@
+# V2 External Tip Checkpoint — Integration Design
+
+**Status: design proposal only. No checkpoint backend or node integration is implemented by this document.**
+
+## Purpose
+
+The optional `expected_tip` input to `verify_trusted_recovery_v2` detects a locally valid SQLite history whose tip differs from an independently supplied checkpoint. It does not store, authenticate, advance, or recover that checkpoint.
+
+This document defines requirements for a future checkpoint provider and the crash/recovery behavior that must be implemented and tested before the checkpoint is used as an operational trust gate.
+
+## Checkpoint record
+
+A versioned checkpoint record should bind at least:
+
+- `schema_version`: exact supported integer version;
+- `chain_id`: the configured chain identifier;
+- `genesis_hash`: the independently pinned genesis hash;
+- `height`: non-negative integer;
+- `block_hash`: null only at height zero; otherwise canonical lowercase 32-byte hex;
+- `sequence`: strictly increasing checkpoint-record sequence;
+- `previous_record_hash`: hash of the prior accepted checkpoint record, null only for the bootstrap record.
+
+The record must have one canonical serialization before hashing or signing. Unknown fields, duplicate keys, non-canonical encodings, booleans in integer fields, and mismatched chain/genesis identities must be rejected.
+
+The sequence and previous-record link help detect reordering or deletion when the provider retains an authenticated append-only history. They do not independently prevent rollback if the entire provider state can also be restored.
+
+## Provider requirements
+
+A future provider must expose semantics equivalent to:
+
+1. `read_current()`: return the authenticated latest checkpoint and its sequence.
+2. `compare_and_append(expected_sequence, expected_record_hash, next_record)`: atomically append only if the current record still equals the caller's expected record.
+3. `read_history(from_sequence)`: return authenticated history needed for recovery and audit.
+
+The provider must guarantee linearizable compare-and-append and rollback resistance across the failure domain being protected. A normal file, a second SQLite table, a backup beside the chain database, or two files in the same restorable device snapshot are not independent protection.
+
+Acceptable provider classes require separate evaluation, for example a remotely administered append-only service with strong authentication and independent backups, or a hardware-backed monotonic facility whose anti-rollback guarantees are documented for the target device. A hardware-protected signing key alone is not a monotonic counter. Android Keystore availability by itself must not be treated as proof of rollback-resistant state.
+
+The provider must authenticate callers, restrict who can advance a checkpoint, audit every attempted update, and fail closed on unavailable, stale, malformed, or conflicting state. Secrets and provider credentials must never be stored in the chain database or committed to the repository.
+
+## Advancement protocol requirements
+
+Checkpoint advancement is not a simple write of the newest local tip. It crosses two persistence systems and therefore needs an explicit crash-safe protocol.
+
+Before implementation, define and independently review a protocol that guarantees:
+
+- A proposed checkpoint is a direct, fully verified extension of the current checkpoint, not merely a valid chain from genesis.
+- The trusted genesis and validator-key inputs are independently pinned.
+- Every block and required certificate between the old checkpoint and proposed tip is verified.
+- A checkpoint is advanced with compare-and-append against the exact prior sequence and record hash.
+- No caller reports a new trusted tip until the provider confirms the append.
+- Concurrent writers cannot overwrite or silently replace one another's checkpoint.
+- A provider conflict, unavailable provider, or ambiguous result halts trusted operation; it never triggers an automatic downgrade or alternate-chain selection.
+
+The current `verify_trusted_recovery_v2(expected_tip=...)` checks equality between the database tip and the supplied checkpoint. It does not yet provide a verified-extension API for reconciling a database that is ahead of the checkpoint after a crash. That API and its trust semantics must be specified before implementing advancement.
+
+## Crash and recovery cases that must be tested
+
+| Failure point | Required behavior |
+|---|---|
+| Before local block commit | External checkpoint remains unchanged; no new trusted tip is reported. |
+| After local commit but before checkpoint append | Treat the local tip as uncheckpointed and fail closed. Recovery may proceed only through a separately specified, fully verified extension-reconciliation protocol. |
+| Checkpoint append succeeds, then process stops | On restart, require the local database to match the externally stored checkpoint; otherwise halt for recovery. |
+| Compare-and-append reports a sequence/hash conflict | Do not retry against a different tip automatically; fetch authenticated history and stop for explicit reconciliation. |
+| Provider is unavailable or returns malformed history | Do not fall back to local `get_tip()` as a trusted result. |
+| Database is restored to an older valid snapshot | Exact checkpoint comparison must reject the mismatch. |
+| Provider history is restored or truncated | Provider must detect this using a trust anchor outside that provider's rollback domain, or the claimed protection is insufficient. |
+
+## Bootstrap, rotation, and disaster recovery
+
+Bootstrap must be an explicit ceremony that records the selected chain identity and initial trusted tip, verifies it against independently reviewed genesis and validator configuration, and records who authorized it. It must not silently trust whichever local database is present.
+
+Checkpoint-key rotation, provider migration, backup restoration, and disaster recovery need authenticated handover records linking the old and new provider trust anchors. Restoring a provider backup must not silently reset its sequence or accept an older checkpoint.
+
+If the external checkpoint is lost and no authenticated history or independent recovery authority exists, the system must remain untrusted. It must not infer a replacement checkpoint from the local database.
+
+## Required implementation gates
+
+Do not connect checkpoint handling to node startup or describe anti-rollback as operationally active until all of the following exist:
+
+1. A selected provider with documented rollback and availability guarantees.
+2. A reviewed canonical record format and authentication/key-rotation scheme.
+3. A verified-extension/reconciliation API with a crash-safe state machine.
+4. Unit, restart, crash-injection, concurrency, provider-loss, provider-rollback, and database-rollback tests.
+5. A fail-closed startup integration test proving that no local-only path can bypass the external checkpoint.
+6. Independent security review of the provider and protocol.
+
+## Scope boundary
+
+This is a design document only. It adds no provider, credentials, network service, startup gate, checkpoint writes, consensus behavior, canonical commit, or production finality. MG-CHAIN remains an experimental local prototype.
