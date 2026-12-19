@@ -126,3 +126,60 @@ def validate_checkpoint_successor_v2(
             "Checkpoint height must advance strictly"
         )
     return following
+
+def parse_checkpoint_record_json_v2(
+    raw, *, expected_chain_id, expected_genesis_hash,
+):
+    """Parse canonical UTF-8 JSON, rejecting duplicate keys and alternate encodings."""
+    if isinstance(raw, bytes):
+        try:
+            encoded = raw
+            source = raw.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise V2CheckpointRecordError(
+                "Checkpoint record is not valid UTF-8"
+            ) from error
+    elif isinstance(raw, str):
+        source = raw
+        try:
+            encoded = raw.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise V2CheckpointRecordError(
+                "Checkpoint record is not valid UTF-8"
+            ) from error
+    else:
+        raise V2CheckpointRecordError("Checkpoint JSON must be text or bytes")
+
+    def reject_duplicate_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise V2CheckpointRecordError(
+                    "Checkpoint JSON contains a duplicate key"
+                )
+            result[key] = value
+        return result
+
+    try:
+        parsed = json.loads(
+            source, object_pairs_hook=reject_duplicate_keys,
+            parse_constant=lambda value: (_ for _ in ()).throw(
+                V2CheckpointRecordError(
+                    "Checkpoint JSON contains a non-finite number"
+                )
+            ),
+        )
+    except V2CheckpointRecordError:
+        raise
+    except (json.JSONDecodeError, TypeError, ValueError) as error:
+        raise V2CheckpointRecordError("Checkpoint JSON is malformed") from error
+
+    validated = validate_checkpoint_record_v2(
+        parsed, expected_chain_id=expected_chain_id,
+        expected_genesis_hash=expected_genesis_hash,
+    )
+    if encoded != _canonical_record_bytes(validated):
+        raise V2CheckpointRecordError(
+            "Checkpoint JSON encoding is not canonical"
+        )
+    return validated
