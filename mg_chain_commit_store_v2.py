@@ -133,6 +133,31 @@ class V2CommitStore:
         try:
             with self._connect() as db:
                 db.execute("BEGIN IMMEDIATE")
+                # An exact retry must be recognized before comparing the caller's
+                # parent state with the already-advanced canonical tip state.
+                existing = db.execute(
+                    "SELECT block_hash, block_json, state_json, state_root "
+                    "FROM v2_blocks WHERE height=?", (block["height"],)
+                ).fetchone()
+                if existing is not None and existing[0] == block["block_hash"]:
+                    if (bytes(existing[1]) != records[0]
+                            or bytes(existing[2]) != records[1]
+                            or existing[3] != calculated_root):
+                        raise V2CommitStoreError(
+                            "Stored block does not match the revalidated commit candidate"
+                        )
+                    tip_retry = db.execute(
+                        "SELECT height, block_hash FROM v2_tip WHERE singleton=1"
+                    ).fetchone()
+                    if (tip_retry is None or tip_retry[0] < block["height"]
+                            or (tip_retry[0] == block["height"]
+                                and tip_retry[1] != block["block_hash"])):
+                        raise V2CommitStoreError(
+                            "Idempotent block exists outside the canonical tip"
+                        )
+                    db.execute("COMMIT")
+                    return self.get_tip()
+
                 tip = db.execute(
                     "SELECT height, block_hash FROM v2_tip WHERE singleton=1"
                 ).fetchone()
@@ -168,9 +193,6 @@ class V2CommitStore:
                     "SELECT block_hash FROM v2_blocks WHERE height=?", (block["height"],)
                 ).fetchone()
                 if existing is not None:
-                    if existing[0] == block["block_hash"]:
-                        db.execute("COMMIT")
-                        return self.get_tip()
                     raise V2CommitStoreError("Different block already committed at this height")
 
                 db.execute(
