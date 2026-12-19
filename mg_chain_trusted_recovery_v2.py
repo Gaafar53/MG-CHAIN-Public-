@@ -57,7 +57,7 @@ def _trusted_validator_map(manifest, validator_public_keys):
 
 def verify_trusted_recovery_v2(
     store, *, trusted_genesis_manifest, expected_genesis_hash,
-    trusted_validator_public_keys,
+    trusted_validator_public_keys, expected_tip=None,
 ):
     """Authenticate the stored V2 chain against explicit operator trust inputs.
 
@@ -65,6 +65,10 @@ def verify_trusted_recovery_v2(
     (for example, a separately distributed and reviewed configuration).
     This API verifies the single validator set committed in the genesis
     manifest. Validator-set transitions are not supported by this version.
+    If expected_tip is supplied, it must be an independently persisted
+    checkpoint containing exactly height and block_hash. This detects rollback
+    to an older otherwise-valid SQLite snapshot; without it, rollback cannot
+    be distinguished from a legitimately shorter chain.
     """
     try:
         validate_genesis_manifest(trusted_genesis_manifest)
@@ -84,6 +88,21 @@ def verify_trusted_recovery_v2(
         tip = store.get_tip()
     except (V2CommitStoreError, AttributeError) as error:
         raise V2TrustedRecoveryError("Local commit-store integrity validation failed") from error
+
+    if expected_tip is not None:
+        if (not isinstance(expected_tip, dict)
+                or set(expected_tip) != {"height", "block_hash"}
+                or type(expected_tip["height"]) is not int
+                or expected_tip["height"] < 0
+                or (expected_tip["height"] == 0
+                    and expected_tip["block_hash"] is not None)
+                or (expected_tip["height"] > 0
+                    and (not isinstance(expected_tip["block_hash"], str)
+                         or not re.fullmatch(r"[0-9a-f]{64}", expected_tip["block_hash"])))):
+            raise V2TrustedRecoveryError("External tip checkpoint is malformed")
+        if (tip["height"] != expected_tip["height"]
+                or tip["block_hash"] != expected_tip["block_hash"]):
+            raise V2TrustedRecoveryError("Stored tip does not match external rollback checkpoint")
 
     height = tip["height"]
     if height == 0:
