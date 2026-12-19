@@ -4,6 +4,7 @@ from mg_chain_checkpoint_provider_v2 import V2CheckpointProviderError
 from mg_chain_checkpoint_record_v2 import (
     canonical_checkpoint_record_bytes_v2,
     checkpoint_record_hash_v2,
+    V2CheckpointRecordError,
 )
 from mg_chain_checkpoint_witness_consistency_v2 import (
     verify_checkpoint_witness_consistency_v2,
@@ -92,7 +93,7 @@ class V2CheckpointWitnessConsistencyTests(unittest.TestCase):
             wrong, expected_chain_id=self.chain_id + 1,
             expected_genesis_hash=self.genesis_hash,
         )
-        with self.assertRaises(V2CheckpointProviderError):
+        with self.assertRaises(V2CheckpointRecordError):
             verify_checkpoint_witness_consistency_v2(
                 wrong_raw, [FakeWitness(self.raw), FakeWitness(self.raw)],
                 expected_chain_id=self.chain_id,
