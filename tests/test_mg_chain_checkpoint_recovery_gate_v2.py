@@ -9,9 +9,6 @@ from mg_chain_checkpoint_auth_v2 import ENVELOPE_DOMAIN_V2
 from mg_chain_checkpoint_authenticated_adapter_v2 import (
     V2AuthenticatedCheckpointProviderAdapter,
 )
-from mg_chain_checkpoint_record_v2 import (
-    canonical_checkpoint_record_bytes_v2,
-)
 from mg_chain_checkpoint_provider_v2 import V2CheckpointProviderError
 from mg_chain_checkpoint_recovery_gate_v2 import (
     verify_checkpointed_recovery_v2,
