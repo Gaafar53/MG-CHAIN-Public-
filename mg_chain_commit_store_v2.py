@@ -4,7 +4,8 @@ A commit is accepted only after independent revalidation of the v2 staged
 candidate and a matching PRECOMMIT quorum. The SQLite transaction atomically
 writes the block, resulting state, certificates, and canonical tip. This is a
 local durability primitive, not a complete distributed consensus state machine:
-round-change safety and validator operation independence remain external gates.
+higher-round commits remain disabled until signed round-change evidence is
+persisted and independently reverified during trusted recovery.
 """
 import json
 import sqlite3
@@ -15,9 +16,6 @@ from mg_chain_finality_v2 import (
     V2FinalityEvidenceError, verify_precommit_certificate_v2,
 )
 from mg_chain_pipeline_v2 import V2PipelineError, validate_and_stage_block_v2
-from mg_chain_safe_proposal_v2 import (
-    V2ProposalSelectionError, select_locked_proposal_target_v2,
-)
 from mg_chain_state_v2 import V2ValidationError, state_root_v2, validate_block_v2, validate_state_v2
 
 MAX_RECORD_BYTES = 16 * 1024 * 1024
@@ -85,21 +83,13 @@ class V2CommitStore:
         if type(round_number) is not int or round_number < 0:
             raise V2CommitStoreError("Round must be a non-negative integer")
         if round_number != 0:
-            if round_change_evidence is None:
-                raise V2CommitStoreError(
-                    "Higher-round commit requires reviewed v2 round-change lock evidence"
-                )
-            try:
-                selection = select_locked_proposal_target_v2(
-                    round_change_evidence,
-                    proposed_block_hash=block.get("block_hash"),
-                    parent_hash=block.get("parent_hash"),
-                )
-            except V2ProposalSelectionError as error:
-                raise V2CommitStoreError(str(error)) from error
-            if (selection["height"] != block.get("height")
-                    or selection["round"] != round_number):
-                raise V2CommitStoreError("Round-change evidence target mismatch")
+            # Do not trust caller-constructed dictionaries such as
+            # {"valid": true}. A future implementation must verify and persist
+            # the complete signed certificate and lock proofs atomically.
+            raise V2CommitStoreError(
+                "Higher-round commits are disabled until signed round-change "
+                "evidence is independently verified and durably persisted"
+            )
         try:
             candidate = validate_and_stage_block_v2(
                 block, prevote_votes, validator_public_keys, parent_state,
@@ -107,7 +97,7 @@ class V2CommitStore:
                 expected_parent_hash=expected_parent_hash,
                 round_number=round_number,
             )
-            precommit = verify_precommit_certificate_v2(
+            verify_precommit_certificate_v2(
                 precommit_votes, validator_public_keys,
                 height=block["height"], round_number=round_number,
                 block_hash=block["block_hash"], parent_hash=block["parent_hash"],
@@ -133,8 +123,6 @@ class V2CommitStore:
         try:
             with self._connect() as db:
                 db.execute("BEGIN IMMEDIATE")
-                # An exact retry must be recognized before comparing the caller's
-                # parent state with the already-advanced canonical tip state.
                 existing = db.execute(
                     "SELECT block_hash, block_json, state_json, state_root "
                     "FROM v2_blocks WHERE height=?", (block["height"],)
