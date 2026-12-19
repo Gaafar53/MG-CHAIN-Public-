@@ -115,20 +115,26 @@ class RoundChangeLockEvidenceTests(unittest.TestCase):
     def test_reporter_must_be_a_signer_in_its_lock_proof(self):
         lock = {"round": 1, "block_hash": self.a, "parent_hash": self.parent}
         messages = self._messages([lock, None, None])
-        # The proof has a valid quorum, but excludes the validator claiming
-        # that it personally held this lock.
-        proof = {
-            "height": 21, "round": 1,
-            "block_hash": self.a, "parent_hash": self.parent,
-            "prevotes": [
-                PhaseVoteJournal(str(Path(tmp) / "votes.sqlite")).sign_once(
+        # A valid quorum that excludes the reporting validator is not proof
+        # that this particular validator held the reported lock.
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = PhaseVoteJournal(str(Path(tmp) / "votes.sqlite"))
+            votes = [
+                journal.sign_once(
                     key, height=21, round_number=1, phase="PREVOTE",
                     block_hash=self.a, parent_hash=self.parent,
                 )
                 for key in self.keys[1:4]
-            ],
+            ]
+        proof = {
+            "height": 21, "round": 1,
+            "block_hash": self.a, "parent_hash": self.parent,
+            "prevotes": votes,
         }
-        with self.assertRaisesRegex(RoundChangeLockEvidenceError, "does not include reporting validator"):
+        with self.assertRaisesRegex(
+            RoundChangeLockEvidenceError,
+            "does not include reporting validator",
+        ):
             verify_round_change_lock_evidence(
                 messages, self.validators, height=21, new_round=4,
                 lock_proofs_by_validator={self.ids[0]: proof},
