@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import sqlite3
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -110,13 +111,14 @@ class V2TrustedRecoveryTests(unittest.TestCase):
             round_change_evidence=evidence,
         )
 
-    def verify(self, expected_hash=None, validators=None):
+    def verify(self, expected_hash=None, validators=None, expected_tip=None):
         return verify_trusted_recovery_v2(
             self.store, trusted_genesis_manifest=self.manifest,
             expected_genesis_hash=expected_hash or self.genesis_hash,
             trusted_validator_public_keys=(
                 self.validators if validators is None else validators
             ),
+            expected_tip=expected_tip,
         )
 
     def test_recovery_replays_state_and_verifies_both_certificates(self):
@@ -256,6 +258,47 @@ class V2TrustedRecoveryTests(unittest.TestCase):
         with self.assertRaises(V2TrustedRecoveryError):
             self.verify()
 
+
+    def test_recovery_rejects_rollback_to_older_valid_database_snapshot(self):
+        self.commit()
+        snapshot_path = str(Path(self.temp.name) / "height-one.sqlite3")
+        source = sqlite3.connect(self.path)
+        snapshot = sqlite3.connect(snapshot_path)
+        try:
+            source.backup(snapshot)
+        finally:
+            snapshot.close()
+            source.close()
+
+        first_hash = self.block["block_hash"]
+        first_state = self.store.get_block(1)["state"]
+        second_block = build_block_v2(
+            height=2, parent_hash=first_hash,
+            proposer_id=next(iter(self.validators)), transactions=[],
+        )
+        self.store.commit_block_v2(
+            second_block,
+            self.votes_for("PREVOTE", second_block, 2, first_hash),
+            self.votes_for("PRECOMMIT", second_block, 2, first_hash),
+            self.validators, first_state, expected_height=2,
+            expected_parent_hash=first_hash, round_number=0,
+        )
+
+        self.store = None
+        for suffix in ("-wal", "-shm"):
+            sidecar = self.path + suffix
+            if Path(sidecar).exists():
+                Path(sidecar).unlink()
+        shutil.copy2(snapshot_path, self.path)
+        self.store = V2CommitStore(self.path)
+
+        # The old snapshot is internally valid, so only an external checkpoint
+        # can distinguish it from a legitimately shorter chain.
+        self.assertEqual(self.verify()["height"], 1)
+        with self.assertRaisesRegex(V2TrustedRecoveryError, "rollback checkpoint"):
+            self.verify(expected_tip={
+                "height": 2, "block_hash": second_block["block_hash"],
+            })
 
     def test_trusted_recovery_replays_multiple_committed_heights_after_reopen(self):
         self.commit()
