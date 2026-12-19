@@ -29,6 +29,7 @@ on:
       - "mg_chain_validator_transition_v3.py"
       - "mg_chain_validator_transition_journal_v3.py"
       - "mg_chain_validator_transition_recovery_v3.py"
+      - "mg_chain_height_bound_certificate_v3.py"
       - "mg_chain_sync_service.py"
       - "mg_chain_consensus_votes_v3.py"
       - "mg_chain_finality_v3.py"
