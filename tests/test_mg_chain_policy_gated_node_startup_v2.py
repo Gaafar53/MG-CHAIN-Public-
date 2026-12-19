@@ -27,7 +27,7 @@ def valid_evidence():
         "validator_set_activated": False,
         "finalized": False,
         "rollback_resistant": False,
-        "checkpoint_recovery": {"trusted": True, "finalized": False},
+        "checkpoint_recovery": {"ok": True, "trusted": True, "external_checkpoint_authenticated": True, "finalized": False},
         "policy_sequence": 3,
         "policy_record_hash": "a" * 64,
     }
@@ -92,6 +92,8 @@ class PolicyGatedNodeStartupTests(unittest.IsolatedAsyncioTestCase):
             ("finalized", True),
             ("rollback_resistant", True),
             ("checkpoint_recovery", None),
+            ("checkpoint_recovery", {"ok": True, "trusted": False, "external_checkpoint_authenticated": True, "finalized": False}),
+            ("checkpoint_recovery", {"ok": True, "trusted": True, "external_checkpoint_authenticated": False, "finalized": False}),
         ):
             events = []
             evidence = valid_evidence()
