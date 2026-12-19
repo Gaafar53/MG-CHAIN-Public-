@@ -121,6 +121,21 @@ class V2CommitStore:
                     "SELECT height, block_hash FROM v2_tip WHERE singleton=1"
                 ).fetchone()
                 if tip is not None:
+                    previous = db.execute(
+                        "SELECT state_json, state_root FROM v2_blocks WHERE height=? AND block_hash=?",
+                        (tip[0], tip[1]),
+                    ).fetchone()
+                    if previous is None:
+                        raise V2CommitStoreError("Canonical tip has no matching stored block")
+                    try:
+                        previous_state = json.loads(previous[0])
+                        validate_state_v2(previous_state)
+                    except (ValueError, TypeError, V2ValidationError) as error:
+                        raise V2CommitStoreError("Stored parent state failed validation") from error
+                    if state_root_v2(previous_state) != previous[1]:
+                        raise V2CommitStoreError("Stored parent state root mismatch")
+                    if _json_bytes(parent_state) != _json_bytes(previous_state):
+                        raise V2CommitStoreError("Supplied parent state does not match canonical tip state")
                     if tip[0] + 1 != block["height"] or tip[1] != block["parent_hash"]:
                         existing = db.execute(
                             "SELECT block_hash FROM v2_blocks WHERE height=?",
