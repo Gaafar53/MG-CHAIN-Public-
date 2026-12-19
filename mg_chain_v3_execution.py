@@ -5,7 +5,7 @@ import json
 import re
 
 from mg_chain_numeric import UINT256_MAX, NumericEncodingError, encode_uint256, parse_uint256
-from mg_chain_genesis_v3 import V3GenesisError, genesis_state_root_v3
+from mg_chain_genesis_v3 import STATE_DOMAIN_V3
 
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
@@ -151,10 +151,7 @@ def execute_transfers_v3(state, transactions):
         except V3ExecutionError as error:
             raise V3ExecutionError("Transaction " + str(index) + " rejected: " + str(error)) from error
     validate_state_v3(working)
-    try:
-        root = genesis_state_root_v3(working)
-    except V3GenesisError as error:
-        raise V3ExecutionError("Unable to derive V3 state root") from error
+    root = hashlib.sha256(STATE_DOMAIN_V3 + _canonical_bytes(working)).hexdigest()
     return {"valid": True, "state": working, "state_root": root,
             "transaction_count": len(transactions), "supply_conserved": True,
             "committed": False, "finalized": False}
