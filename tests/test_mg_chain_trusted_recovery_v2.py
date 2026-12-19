@@ -12,6 +12,7 @@ from mg_chain_crypto import NIST256p, SigningKey, util
 import mg_chain_consensus_votes_v2 as votes_v2
 from mg_chain_genesis_v2 import build_genesis_manifest, genesis_manifest_hash, genesis_state
 from mg_chain_state_v2 import build_block_v2
+from mg_chain_round_change_v2 import sign_v2_round_change
 from mg_chain_trusted_recovery_v2 import (
     V2TrustedRecoveryError, verify_trusted_recovery_v2,
 )
@@ -70,6 +71,35 @@ class V2TrustedRecoveryTests(unittest.TestCase):
             expected_parent_hash=self.genesis_hash, round_number=0,
         )
 
+    def round_change_bundle(self):
+        lock = {
+            "round": 0, "block_hash": self.block["block_hash"],
+            "parent_hash": self.genesis_hash,
+        }
+        messages = [
+            sign_v2_round_change(
+                key, height=1, new_round=1, lock=lock,
+            )
+            for key in self.keys[:3]
+        ]
+        proof = self.votes("PREVOTE", round_number=0)
+        return {
+            "messages": messages,
+            "lock_proofs_by_validator": {
+                message["validator_id"]: proof for message in messages
+            },
+        }
+
+    def commit_higher_round(self):
+        evidence = self.round_change_bundle()
+        return self.store.commit_block_v2(
+            self.block, self.votes("PREVOTE", round_number=1),
+            self.votes("PRECOMMIT", round_number=1),
+            self.validators, self.genesis, expected_height=1,
+            expected_parent_hash=self.genesis_hash, round_number=1,
+            round_change_evidence=evidence,
+        )
+
     def verify(self, expected_hash=None, validators=None):
         return verify_trusted_recovery_v2(
             self.store, trusted_genesis_manifest=self.manifest,
@@ -116,15 +146,8 @@ class V2TrustedRecoveryTests(unittest.TestCase):
             self.verify()
 
     def test_nonzero_round_commit_is_blocked_before_untrusted_persistence(self):
-        evidence = {
-            "valid": True, "height": 1, "new_round": 1,
-            "highest_lock": {
-                "round": 0, "block_hash": self.block["block_hash"],
-                "parent_hash": self.genesis_hash,
-            },
-            "ambiguous": False, "unlocked": False,
-        }
-        with self.assertRaisesRegex(Exception, "Higher-round commits are disabled"):
+        evidence = {"valid": True, "height": 1, "new_round": 1}
+        with self.assertRaisesRegex(Exception, "Complete signed round-change evidence"):
             self.store.commit_block_v2(
                 self.block, self.votes("PREVOTE", 1), self.votes("PRECOMMIT", 1),
                 self.validators, self.genesis, expected_height=1,
@@ -132,6 +155,30 @@ class V2TrustedRecoveryTests(unittest.TestCase):
                 round_change_evidence=evidence,
             )
         self.assertEqual(self.store.get_tip()["height"], 0)
+
+    def test_trusted_recovery_reverifies_persisted_higher_round_evidence(self):
+        self.commit_higher_round()
+        result = self.verify()
+        self.assertTrue(result["trusted"])
+        self.assertTrue(result["state_replay_verified"])
+        self.assertEqual(result["height"], 1)
+
+    def test_trusted_recovery_rejects_tampered_round_change_signature(self):
+        self.commit_higher_round()
+        with sqlite3.connect(self.path) as db:
+            raw = db.execute(
+                "SELECT round_change_json FROM v2_blocks WHERE height=1"
+            ).fetchone()[0]
+            evidence = json.loads(raw)
+            evidence["messages"][0]["signature"] = base64.b64encode(
+                b"invalid-signature"
+            ).decode("ascii")
+            db.execute(
+                "UPDATE v2_blocks SET round_change_json=? WHERE height=1",
+                (json.dumps(evidence, sort_keys=True, separators=(",", ":")),),
+            )
+        with self.assertRaisesRegex(V2TrustedRecoveryError, "safe-value evidence"):
+            self.verify()
 
 
 if __name__ == "__main__":
