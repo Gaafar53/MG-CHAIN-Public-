@@ -13,6 +13,7 @@ from mg_chain_validator_transition_journal_v3 import V3ValidatorTransitionJourna
 from mg_chain_epoch_certificate_recovery_v3 import (
     V3EpochCertificateRecoveryError,
     verify_v3_epoch_bound_phase_certificate,
+    verify_v3_epoch_bound_phase_certificate_pair,
 )
 
 
@@ -39,8 +40,7 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
             sign_validator_set_transition_v3(key, proposal, self.old)
             for key in self.old_keys[:3]
         ]
-        self.appended = self.journal.append_transition(
-            proposal, signatures, **self.anchor)
+        self.journal.append_transition(proposal, signatures, **self.anchor)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -53,25 +53,33 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
             for key in keys
         }
 
-    def votes(self, keys, validator_set, epoch, height):
+    def votes(self, keys, validator_set, epoch, height, phase,
+              block_hash="a" * 64):
         return [
             create_vote_v3(
                 key, validator_set, validator_set_epoch=epoch,
-                height=height, round_number=0, phase="PRECOMMIT",
-                block_hash="a" * 64, parent_hash="b" * 64,
+                height=height, round_number=0, phase=phase,
+                block_hash=block_hash, parent_hash="b" * 64,
             )
             for key in keys[:3]
         ]
 
-    def verify(self, height, votes, **kwargs):
+    def verify(self, height, votes, phase="PRECOMMIT", **kwargs):
         return verify_v3_epoch_bound_phase_certificate(
-            self.journal, votes, height=height, phase="PRECOMMIT",
+            self.journal, votes, height=height, phase=phase,
+            round_number=0, block_hash="a" * 64, parent_hash="b" * 64,
+            **self.anchor, **kwargs,
+        )
+
+    def verify_pair(self, height, prevotes, precommits, **kwargs):
+        return verify_v3_epoch_bound_phase_certificate_pair(
+            self.journal, prevotes, precommits, height=height,
             round_number=0, block_hash="a" * 64, parent_hash="b" * 64,
             **self.anchor, **kwargs,
         )
 
     def test_uses_previous_set_before_activation_height(self):
-        votes = self.votes(self.old_keys, self.old, 3, 99)
+        votes = self.votes(self.old_keys, self.old, 3, 99, "PRECOMMIT")
         result = self.verify(99, votes)
         self.assertEqual(result["validator_set_epoch"], 3)
         self.assertEqual(result["valid_votes"], 3)
@@ -80,7 +88,7 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
         self.assertFalse(result["finalized"])
 
     def test_uses_next_set_at_inclusive_activation_height(self):
-        votes = self.votes(self.new_keys, self.new, 4, 100)
+        votes = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
         result = self.verify(100, votes)
         self.assertEqual(result["validator_set_epoch"], 4)
         self.assertEqual(result["applied_transition_count"], 1)
@@ -88,26 +96,51 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
                          validator_set_hash_v3(4, self.new))
 
     def test_rejects_previous_set_votes_at_activation_height(self):
-        stale_votes = self.votes(self.old_keys, self.old, 3, 100)
+        stale_votes = self.votes(self.old_keys, self.old, 3, 100, "PRECOMMIT")
         with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "does not match"):
             self.verify(100, stale_votes)
 
     def test_rejects_new_set_votes_before_activation_height(self):
-        premature_votes = self.votes(self.new_keys, self.new, 4, 99)
+        premature_votes = self.votes(self.new_keys, self.new, 4, 99, "PRECOMMIT")
         with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "does not match"):
             self.verify(99, premature_votes)
 
     def test_rejects_history_rollback_when_external_head_is_pinned(self):
-        votes = self.votes(self.new_keys, self.new, 4, 100)
+        votes = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
         with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "history"):
             self.verify(100, votes, expected_history_head_hash="f" * 64)
 
     def test_result_is_explicitly_evidence_only(self):
-        votes = self.votes(self.new_keys, self.new, 4, 100)
+        votes = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
         result = self.verify(100, votes)
         self.assertEqual(
             result["status"], "VERIFIED_EPOCH_BOUND_CERTIFICATE_EVIDENCE_ONLY")
         self.assertFalse(result["canonical_chain_changed"])
+
+    def test_accepts_matching_prevote_and_precommit_quorums_from_one_epoch(self):
+        prevotes = self.votes(self.new_keys, self.new, 4, 100, "PREVOTE")
+        precommits = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
+        result = self.verify_pair(100, prevotes, precommits)
+        self.assertEqual(result["phases"], ["PREVOTE", "PRECOMMIT"])
+        self.assertEqual(result["prevote_valid_votes"], 3)
+        self.assertEqual(result["precommit_valid_votes"], 3)
+        self.assertEqual(result["validator_set_epoch"], 4)
+        self.assertFalse(result["committed"])
+        self.assertFalse(result["finalized"])
+        self.assertFalse(result["canonical_chain_changed"])
+
+    def test_rejects_precommit_for_different_block_target(self):
+        prevotes = self.votes(self.new_keys, self.new, 4, 100, "PREVOTE")
+        precommits = self.votes(
+            self.new_keys, self.new, 4, 100, "PRECOMMIT", block_hash="c" * 64)
+        with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "does not match"):
+            self.verify_pair(100, prevotes, precommits)
+
+    def test_rejects_insufficient_quorum_in_either_phase(self):
+        prevotes = self.votes(self.new_keys, self.new, 4, 100, "PREVOTE")[:2]
+        precommits = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
+        with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "quorum"):
+            self.verify_pair(100, prevotes, precommits)
 
 
 if __name__ == "__main__":
