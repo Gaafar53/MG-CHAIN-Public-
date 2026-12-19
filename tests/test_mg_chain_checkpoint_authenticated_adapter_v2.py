@@ -33,6 +33,7 @@ class SignedEnvelopeBackend:
         self.fail_read = False
         self.raise_after_append = False
         self.history_override = None
+        self.history_response = None
 
     @staticmethod
     def canonical(value):
@@ -58,6 +59,8 @@ class SignedEnvelopeBackend:
     def read_history_signed(self):
         if self.fail_read:
             raise OSError('simulated history outage')
+        if self.history_response is not None:
+            return self.history_response
         if self.history_override is not None:
             return list(self.history_override)
         return [] if self.current is None else [self.current]
@@ -185,6 +188,42 @@ class V2AuthenticatedCheckpointAdapterTests(unittest.TestCase):
         self.backend.history_override = [first]
         self.backend.current = self.backend.sign_record(self.next_record())
         with self.assertRaisesRegex(V2CheckpointProviderError, "stale"):
+            self.adapter.read_history_authenticated()
+
+    def test_history_requires_backend_history_capability(self):
+        self.adapter._backend = object()
+        with self.assertRaisesRegex(
+            V2CheckpointProviderError, "does not provide authenticated checkpoint history"
+        ):
+            self.adapter.read_history_authenticated()
+
+    def test_history_rejects_non_sequence_response(self):
+        self.backend.history_response = {"unexpected": "object"}
+        with self.assertRaisesRegex(V2CheckpointProviderError, "malformed history"):
+            self.adapter.read_history_authenticated()
+
+    def test_history_rejects_tampered_envelope(self):
+        tampered = json.loads(self.backend.sign_record(self.bootstrap))
+        tampered["signature"] = base64.b64encode(b"invalid").decode("ascii")
+        self.backend.history_override = [self.backend.canonical(tampered)]
+        self.backend.current = self.backend.history_override[0]
+        with self.assertRaises(ValueError):
+            self.adapter.read_history_authenticated()
+
+    def test_history_rejects_empty_snapshot_when_tip_exists(self):
+        self.backend.history_override = []
+        self.backend.current = self.backend.sign_record(self.bootstrap)
+        with self.assertRaisesRegex(
+            V2CheckpointProviderError, "history is empty but provider tip is initialized"
+        ):
+            self.adapter.read_history_authenticated()
+
+    def test_history_rejects_snapshot_when_tip_disappears(self):
+        self.backend.history_override = [self.backend.sign_record(self.bootstrap)]
+        self.backend.current = None
+        with self.assertRaisesRegex(
+            V2CheckpointProviderError, "history exists but provider tip is empty"
+        ):
             self.adapter.read_history_authenticated()
 
     def test_history_backend_outage_fails_closed(self):
