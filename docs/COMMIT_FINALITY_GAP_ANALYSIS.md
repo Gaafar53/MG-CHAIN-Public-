@@ -23,6 +23,15 @@ A commit attempt must establish, in order:
 
 The current code does not yet satisfy this complete contract. In particular, the complete safe cross-round proof rules and distributed quorum collection are not implemented.
 
+## Current PRECOMMIT implementation boundary
+
+The repository currently contains two distinct experimental vote paths that must not be conflated:
+
+- The legacy phase-vote coordinator can aggregate persisted PREVOTE/PRECOMMIT messages, verify a PRECOMMIT certificate, and request a local PRECOMMIT after its local gate and durable lock checks. Its result explicitly reports `finalized: false`; it does not write a canonical block or advance the chain tip.
+- The protocol-v2 journal supports durable PREVOTE signing and PREVOTE-quorum locks. Its `sign_precommit` entry point is deliberately disabled until reviewed v2 lock/unlock rules exist.
+
+These paths are not yet one interoperable, versioned consensus state machine. A v1 PRECOMMIT certificate must not be treated as v2 finality, and the presence of a verified v2 PREVOTE quorum does not authorize a v2 PRECOMMIT. Any future integration must bind every vote, proof, proposal, and commit record to one explicit protocol version and validator configuration, with cross-version rejection tests.
+
 ## Atomic persistence requirements
 
 A future canonical store should use a single database transaction to write:
