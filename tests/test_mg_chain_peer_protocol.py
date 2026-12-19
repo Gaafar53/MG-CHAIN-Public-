@@ -114,6 +114,18 @@ class PeerProtocolTests(unittest.TestCase):
                     encode_frame(invalid_message)
         with self.assertRaisesRegex(PeerProtocolError, "length"):
             decode_frame((MAX_FRAME_BYTES + 1).to_bytes(4, "big"))
+
+    def test_frame_accepts_exact_maximum_payload_and_rejects_one_byte_over(self):
+        exact_value = "a" * (MAX_FRAME_BYTES - len(b'{"value":""}'))
+        exact_message = {"value": exact_value}
+        encoded = encode_frame(exact_message)
+        self.assertEqual(int.from_bytes(encoded[:4], "big"), MAX_FRAME_BYTES)
+        self.assertEqual(len(encoded), MAX_FRAME_BYTES + 4)
+        self.assertEqual(decode_frame(encoded), exact_message)
+
+        oversized_message = {"value": exact_value + "a"}
+        with self.assertRaisesRegex(PeerProtocolError, "size limit"):
+            encode_frame(oversized_message)
         with self.assertRaisesRegex(PeerProtocolError, "mismatch"):
             decode_frame(encode_frame(message) + b"x")
 
