@@ -4,8 +4,10 @@ The `mg_chain_height_bound_certificate_v3.py` adapter connects two existing
 evidence verifiers:
 
 1. It validates the complete validator-transition journal from the caller's
-   trusted initial epoch, validator public keys, and initial set hash. An
-   optional external history-head pin is enforced.
+   trusted initial epoch, validator public keys, and initial set hash. A
+   mandatory externally pinned history-head hash is enforced; missing or
+   malformed pins fail closed so a truncated transition journal cannot silently
+   project an older validator set.
 2. It projects the validator set associated with the requested block height.
 3. It verifies the PREVOTE or PRECOMMIT certificate against that exact
    projected set, including epoch, set hash, target, signatures, and quorum.

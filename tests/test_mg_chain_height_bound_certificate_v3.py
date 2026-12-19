@@ -65,6 +65,8 @@ class V3HeightBoundCertificateTests(unittest.TestCase):
         ) for key in keys[:3]]
 
     def verify(self, votes, height, **kwargs):
+        kwargs.setdefault("expected_history_head_hash",
+                          self.appended["history_head_hash"])
         return verify_v3_phase_certificate_for_height(
             self.journal, votes, height=height, **self.target,
             **self.trust, **kwargs)
@@ -88,6 +90,12 @@ class V3HeightBoundCertificateTests(unittest.TestCase):
         votes = self.votes(self.old_keys, self.old, 3, 50)
         with self.assertRaises(V3HeightCertificateError):
             self.verify(votes, 50)
+
+    def test_rejects_missing_external_journal_head(self):
+        votes = self.votes(self.new_keys, self.new, 4, 50)
+        with self.assertRaisesRegex(
+                V3HeightCertificateError, "externally pinned"):
+            self.verify(votes, 50, expected_history_head_hash=None)
 
     def test_rejects_wrong_external_journal_head(self):
         votes = self.votes(self.new_keys, self.new, 4, 50)
