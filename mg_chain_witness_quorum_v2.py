@@ -4,7 +4,6 @@ This module verifies Ed25519 signatures against a caller-supplied trust bundle.
 It does not contact witnesses, persist monotonic state, authenticate the trust
 bundle's provenance, or establish rollback resistance or chain finality.
 """
-import hashlib
 import json
 import re
 
@@ -65,10 +64,10 @@ def verify_witness_quorum_v2(
     """Verify a 3-of-4 Ed25519 quorum over one canonical head pin.
 
     trusted_witness_public_keys maps exactly four stable witness IDs to raw
-    32-byte Ed25519 public keys. signatures is a list of exact
-    {witness_id, signature} objects, with 64-byte signatures encoded as
-    lowercase hexadecimal. Every supplied signature must be valid; duplicate
-    or unknown witness identities are rejected rather than counted.
+    32-byte Ed25519 public keys. The four public keys must be distinct.
+    signatures is a list of exact {witness_id, signature} objects, with
+    64-byte signatures encoded as lowercase hexadecimal. Every supplied
+    signature must be valid; duplicate or unknown identities are rejected.
     """
     canonical_pin, message = _canonical_pin_bytes(
         pin, expected_chain_id=expected_chain_id,
@@ -79,12 +78,16 @@ def verify_witness_quorum_v2(
         raise V2WitnessQuorumError("Trust bundle must contain exactly four witnesses")
 
     public_keys = {}
+    seen_key_bytes = set()
     for witness_id, raw_key in trusted_witness_public_keys.items():
         if (not isinstance(witness_id, str) or not witness_id.strip()
                 or len(witness_id) > 128):
             raise V2WitnessQuorumError("Trust bundle contains an invalid witness ID")
         if not isinstance(raw_key, bytes) or len(raw_key) != 32:
             raise V2WitnessQuorumError("Witness public key must be 32 raw bytes")
+        if raw_key in seen_key_bytes:
+            raise V2WitnessQuorumError("Trust bundle contains duplicate public keys")
+        seen_key_bytes.add(raw_key)
         try:
             public_keys[witness_id] = Ed25519PublicKey.from_public_bytes(raw_key)
         except (TypeError, ValueError) as error:
