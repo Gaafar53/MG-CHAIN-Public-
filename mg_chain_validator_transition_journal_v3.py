@@ -7,6 +7,7 @@ from pathlib import Path
 from mg_chain_validator_transition_v3 import (
     V3ValidatorTransitionError, verify_validator_set_transition_v3,
 )
+from mg_chain_consensus_votes_v3 import V3VoteError, validator_set_hash_v3
 
 JOURNAL_DOMAIN = b"MG-CHAIN-VALIDATOR-TRANSITION-JOURNAL-v1" + bytes((0,))
 ZERO_HASH = "0" * 64
@@ -73,6 +74,17 @@ class V3ValidatorTransitionJournal:
                      trusted_initial_validator_public_keys,
                      expected_initial_validator_set_hash,
                      expected_history_head_hash=None):
+        if type(trusted_initial_epoch) is not int or trusted_initial_epoch < 0:
+            raise V3TransitionJournalError("Trusted initial epoch is invalid")
+        if not isinstance(trusted_initial_validator_public_keys, dict):
+            raise V3TransitionJournalError("Trusted initial validator set is required")
+        try:
+            calculated_initial_hash = validator_set_hash_v3(
+                trusted_initial_epoch, trusted_initial_validator_public_keys)
+        except (V3VoteError, TypeError) as error:
+            raise V3TransitionJournalError("Trusted initial validator set is invalid") from error
+        if calculated_initial_hash != expected_initial_validator_set_hash:
+            raise V3TransitionJournalError("Initial validator-set anchor hash mismatch")
         epoch = trusted_initial_epoch
         validators = dict(trusted_initial_validator_public_keys)
         set_hash = expected_initial_validator_set_hash
