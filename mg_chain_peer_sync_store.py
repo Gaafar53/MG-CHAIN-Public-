@@ -4,6 +4,7 @@ Stored batches remain candidates only. This journal never advances a canonical
 tip, chooses forks, commits blocks, or establishes consensus finality.
 """
 import hashlib
+from contextlib import closing
 import json
 import sqlite3
 from pathlib import Path
@@ -36,7 +37,7 @@ class PeerSyncJournal:
         if self.path == ":memory:":
             raise PeerSyncJournalError("A durable database path is required")
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""
