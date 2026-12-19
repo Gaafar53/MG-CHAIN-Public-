@@ -89,6 +89,18 @@ class V3ValidatorSetTransitionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(V3ValidatorTransitionError, "signature"):
             self.verify(signatures=changed)
 
+    def test_rejects_oversized_transition_signature(self):
+        changed = [dict(item) for item in self.signatures]
+        changed[0]["signature"] = "A" * 129
+        with self.assertRaisesRegex(V3ValidatorTransitionError, "oversized"):
+            self.verify(signatures=changed)
+
+    def test_rejects_non_string_transition_signature(self):
+        changed = [dict(item) for item in self.signatures]
+        changed[0]["signature"] = ["not", "base64"]
+        with self.assertRaisesRegex(V3ValidatorTransitionError, "oversized"):
+            self.verify(signatures=changed)
+
     def test_rejects_signer_not_in_previous_set(self):
         outsider = SigningKey.from_secret_exponent(99, curve=NIST256p)
         with self.assertRaisesRegex(V3ValidatorTransitionError, "current validator"):
