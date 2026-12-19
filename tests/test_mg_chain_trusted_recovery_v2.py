@@ -389,8 +389,13 @@ class V2TrustedRecoveryTests(unittest.TestCase):
         self.commit()
         first_hash = self.block["block_hash"]
         snapshot_path = str(Path(self.temp.name) / "quorum-pinned-old-snapshot.sqlite3")
-        with sqlite3.connect(self.path) as source, sqlite3.connect(snapshot_path) as snapshot:
+        source = sqlite3.connect(self.path)
+        snapshot = sqlite3.connect(snapshot_path)
+        try:
             source.backup(snapshot)
+        finally:
+            snapshot.close()
+            source.close()
 
         first_state = self.store.get_block(1)["state"]
         second_block = build_block_v2(
