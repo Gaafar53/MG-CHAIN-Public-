@@ -76,6 +76,13 @@ class V3ValidatorTransitionJournalTests(unittest.TestCase):
         with self.assertRaisesRegex(V3TransitionJournalError, "heights"):
             self.journal.append_transition(second, sig2, **self.anchor())
 
+    def test_rejects_wrong_initial_validator_set_anchor(self):
+        with self.assertRaisesRegex(V3TransitionJournalError, "anchor hash"):
+            self.journal.verify_history(
+                trusted_initial_epoch=4,
+                trusted_initial_validator_public_keys=self.old,
+                expected_initial_validator_set_hash="f" * 64)
+
     def test_detects_record_tampering(self):
         first, sig1 = self.signed_transition(self.old, self.new, 4, 100, self.old_keys)
         self.journal.append_transition(first, sig1, **self.anchor())
