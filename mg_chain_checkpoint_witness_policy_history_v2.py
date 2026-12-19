@@ -176,7 +176,10 @@ def _verify_policy_envelope(raw, keys, *, expected_chain_id, expected_genesis_ha
         raise
     except (BadSignatureError, UnexpectedDER, MalformedPointError, ValueError, TypeError) as error:
         raise V2WitnessPolicyHistoryError("Policy history signature verification failed") from error
-    return record, witness_policy_history_record_hash_v2(\n        record, expected_chain_id=expected_chain_id,\n        expected_genesis_hash=expected_genesis_hash,\n    )
+    return record, witness_policy_history_record_hash_v2(
+        record, expected_chain_id=expected_chain_id,
+        expected_genesis_hash=expected_genesis_hash,
+    )
 
 
 def verify_witness_policy_history_v2(
