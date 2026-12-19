@@ -140,6 +140,8 @@ def coordinate_witness_receipts_v2(
         if not isinstance(receipt, dict):
             raise V2WitnessCoordinatorError("Witness receipt has an invalid schema")
         witness_id = receipt.get("witness_id")
+        if not isinstance(witness_id, str):
+            raise V2WitnessCoordinatorError("Receipt references an unknown witness")
         if witness_id in seen:
             raise V2WitnessCoordinatorError("Duplicate witness identity in receipt set")
         verified = _verify_receipt(
