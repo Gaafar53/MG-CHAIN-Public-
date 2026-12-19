@@ -89,8 +89,10 @@ class V3CertificateEvidenceTests(unittest.TestCase):
             self.verify([self.votes[0], self.votes[1], changed])
 
     def test_rejects_more_votes_than_active_validators(self):
+        # Five entries exceed the four-member set. The duplicate is deliberate:
+        # the verifier must reject the oversized certificate before signer checks.
         with self.assertRaisesRegex(V3CertificateError, "more votes"):
-            self.verify([self.votes[0], self.votes[0], *self.votes[1:]])
+            self.verify([self.votes[0], self.votes[0], *self.votes])
 
     def test_rejects_invalid_signature(self):
         changed = dict(self.votes[2])
