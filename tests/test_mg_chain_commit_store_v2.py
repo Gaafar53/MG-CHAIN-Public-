@@ -68,6 +68,8 @@ class V2CommitStoreTests(unittest.TestCase):
         reopened = V2CommitStore(self.path)
         recovered = reopened.get_block(1)
         self.assertEqual(recovered["state"], self.state)
+        self.assertTrue(recovered["committed"])
+        self.assertFalse(recovered["finalized"])
         self.assertTrue(reopened.integrity_check()["ok"])
 
     def test_repeating_identical_commit_is_idempotent(self):
