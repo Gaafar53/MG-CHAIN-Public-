@@ -123,6 +123,12 @@ class PeerProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(PeerProtocolError, "JSON"):
             decode_frame(frame)
 
+    def test_frame_rejects_invalid_utf8(self):
+        payload = b'{"value":"\xff"}'
+        frame = len(payload).to_bytes(4, "big") + payload
+        with self.assertRaisesRegex(PeerProtocolError, "JSON"):
+            decode_frame(frame)
+
     def test_frame_rejects_non_finite_json_numbers(self):
         payload = b'{"value":NaN}'
         frame = len(payload).to_bytes(4, "big") + payload
