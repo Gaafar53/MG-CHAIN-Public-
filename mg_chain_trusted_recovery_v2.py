@@ -17,6 +17,12 @@ from mg_chain_pipeline_v2 import V2PipelineError, validate_and_stage_block_v2
 from mg_chain_state_v2 import V2ValidationError, state_root_v2
 from mg_chain_consensus_votes_v2 import validator_id_v2
 from mg_chain_commit_store_v2 import V2CommitStoreError
+from mg_chain_round_change_v2 import (
+    V2RoundChangeError, verify_v2_round_change_certificate,
+)
+from mg_chain_safe_proposal_v2 import (
+    V2ProposalSelectionError, select_locked_proposal_target_v2,
+)
 
 
 class V2TrustedRecoveryError(ValueError):
@@ -102,22 +108,48 @@ def verify_trusted_recovery_v2(
             if (not isinstance(prevotes, list) or not prevotes
                     or not isinstance(precommits, list) or not precommits):
                 raise V2TrustedRecoveryError("Stored vote certificates are missing")
-            # The durable store does not persist round-change evidence. Only
-            # round zero can be authenticated without inventing that evidence.
-            if any(vote.get("round") != 0 for vote in prevotes + precommits
-                   if isinstance(vote, dict)):
-                raise V2TrustedRecoveryError(
-                    "Non-zero-round recovery is unsupported without persisted round-change evidence"
-                )
+            if any(not isinstance(vote, dict) for vote in prevotes + precommits):
+                raise V2TrustedRecoveryError("Stored vote certificate contains malformed entries")
+            rounds = {vote.get("round") for vote in prevotes + precommits}
+            if len(rounds) != 1 or type(next(iter(rounds))) is not int:
+                raise V2TrustedRecoveryError("Stored vote certificates have inconsistent rounds")
+            round_number = next(iter(rounds))
+            if round_number < 0:
+                raise V2TrustedRecoveryError("Stored vote round is invalid")
+            round_change_evidence = record.get("round_change_evidence")
+            if round_number == 0:
+                if round_change_evidence != {}:
+                    raise V2TrustedRecoveryError("Round-zero block has unexpected round-change evidence")
+            else:
+                if (not isinstance(round_change_evidence, dict)
+                        or set(round_change_evidence) != {
+                            "messages", "lock_proofs_by_validator"
+                        }):
+                    raise V2TrustedRecoveryError("Persisted round-change evidence is missing or malformed")
+                try:
+                    verified_round_change = verify_v2_round_change_certificate(
+                        round_change_evidence["messages"], validators,
+                        height=expected_height, new_round=round_number,
+                        lock_proofs_by_validator=round_change_evidence["lock_proofs_by_validator"],
+                    )
+                    select_locked_proposal_target_v2(
+                        verified_round_change,
+                        proposed_block_hash=block["block_hash"],
+                        parent_hash=parent_hash,
+                    )
+                except (V2RoundChangeError, V2ProposalSelectionError, KeyError, TypeError) as error:
+                    raise V2TrustedRecoveryError(
+                        "Persisted round-change safe-value evidence failed verification"
+                    ) from error
             candidate = validate_and_stage_block_v2(
                 block, prevotes, validators, parent_state,
                 expected_height=expected_height,
                 expected_parent_hash=parent_hash,
-                round_number=0,
+                round_number=round_number,
             )
             verify_precommit_certificate_v2(
                 precommits, validators,
-                height=expected_height, round_number=0,
+                height=expected_height, round_number=round_number,
                 block_hash=block["block_hash"], parent_hash=parent_hash,
             )
             recovered_state = record["state"]
