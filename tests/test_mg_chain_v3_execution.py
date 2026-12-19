@@ -62,8 +62,7 @@ class V3TransferExecutionTests(unittest.TestCase):
         for tx in [
             {"network":"MG-CHAIN","chain_id":7737005,"protocol_version":3,
              "type":"transfer","payload":{"sender":"mg3-test-missing","recipient":"mg3-test-bob","amount":"1","nonce":"1"}},
-            build_transfer_v3(sender="mg3-test-alice",recipient="mg3-test-bob",amount="0",nonce="1")
-            if False else {"network":"MG-CHAIN","chain_id":7737005,"protocol_version":3,"type":"transfer","payload":{"sender":"mg3-test-alice","recipient":"mg3-test-bob","amount":"0","nonce":"1"}},
+            {"network":"MG-CHAIN","chain_id":7737005,"protocol_version":3,"type":"transfer","payload":{"sender":"mg3-test-alice","recipient":"mg3-test-bob","amount":"0","nonce":"1"}},
             {"network":"MG-CHAIN","chain_id":7737005,"protocol_version":3,"type":"transfer","payload":{"sender":"mg3-test-alice","recipient":"mg3-test-bob","amount":"1","nonce":"2"}},
             {"network":"MG-CHAIN","chain_id":7737005,"protocol_version":3,"type":"transfer","payload":{"sender":"mg3-test-alice","recipient":"mg3-test-bob","amount":"801","nonce":"1"}},
         ]:
@@ -104,7 +103,7 @@ class V3TransferExecutionTests(unittest.TestCase):
 
     def test_v2_domain_is_not_reused(self):
         from mg_chain_v3_execution import TX_DOMAIN_V3
-        self.assertEqual(TX_DOMAIN_V3, b"MG-CHAIN-TRANSACTION-v3\\x00")
+        self.assertEqual(TX_DOMAIN_V3, b"MG-CHAIN-TRANSACTION-v3\x00")
 
 
 if __name__ == "__main__":
