@@ -43,7 +43,7 @@ class V3ValidatorSetTransitionEvidenceTests(unittest.TestCase):
             self.signatures if signatures is None else signatures,
             self.old, **args)
 
-    def test_old_set_quorum_verifies_transition_without_activation(self):
+    def test_transition_domain_separator_is_null_terminated(self):\n        self.assertTrue(DOMAIN.endswith(bytes((0,))))\n\n    def test_old_set_quorum_verifies_transition_without_activation(self):
         result = self.verify()
         self.assertTrue(result["valid"])
         self.assertEqual(result["next_epoch"], 5)
