@@ -54,10 +54,13 @@ class V3SQLiteCommitStore:
             """)
 
     def initialize_genesis(self, manifest):
-        validate_genesis_manifest_v3(manifest)
-        state = genesis_state_v3(manifest)
-        root = state_root_v3(state)
-        genesis_hash = genesis_manifest_hash_v3(manifest)
+        try:
+            validate_genesis_manifest_v3(manifest)
+            state = genesis_state_v3(manifest)
+            root = state_root_v3(state)
+            genesis_hash = genesis_manifest_hash_v3(manifest)
+        except (ValueError, TypeError) as error:
+            raise V3CommitStoreError("Invalid V3 genesis manifest") from error
         encoded = json.dumps(state, sort_keys=True, separators=(",", ":"))
         db = self._connect()
         try:
