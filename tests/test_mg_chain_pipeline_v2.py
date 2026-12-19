@@ -109,5 +109,41 @@ class V2PipelineTests(unittest.TestCase):
         self.assertEqual(self.state, original)
 
 
+    def test_duplicate_prevote_signer_rejected(self):
+        votes = self.votes()
+        votes[1] = copy.deepcopy(votes[0])
+        with self.assertRaisesRegex(V2PipelineError, "Duplicate"):
+            self.run_pipeline(votes)
+
+    def test_vote_from_wrong_chain_is_rejected(self):
+        votes = self.votes()
+        votes[0]["chain_id"] = 7777
+        with self.assertRaisesRegex(V2PipelineError, "network, chain"):
+            self.run_pipeline(votes)
+
+    def test_vote_from_wrong_protocol_version_is_rejected(self):
+        votes = self.votes()
+        votes[0]["protocol_version"] = 1
+        with self.assertRaisesRegex(V2PipelineError, "protocol version"):
+            self.run_pipeline(votes)
+
+    def test_invalid_execution_does_not_mutate_original_state(self):
+        payload = {
+            "sender": "mg1-alice", "recipient": "mg1-bob",
+            "amount": str(6 * 10**18), "nonce": "1",
+        }
+        self.block = build_block_v2(
+            height=2, parent_hash=self.parent, proposer_id=self.proposer,
+            transactions=[{
+                "tx_id": transaction_id_v2("transfer", payload),
+                "type": "transfer", "payload": payload,
+            }],
+        )
+        original = copy.deepcopy(self.state)
+        with self.assertRaises(V2PipelineError):
+            self.run_pipeline()
+        self.assertEqual(self.state, original)
+
+
 if __name__ == "__main__":
     unittest.main()
