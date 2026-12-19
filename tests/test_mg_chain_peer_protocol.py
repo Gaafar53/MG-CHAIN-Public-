@@ -132,5 +132,28 @@ class PeerProtocolTests(unittest.TestCase):
             second.consume(self.client_id, "0b" * 32, now=1001)
 
 
+    def test_replay_guard_expires_nonce_only_after_ttl(self):
+        path = str(Path(self.tmp.name) / "ttl.sqlite")
+        guard = ReplayGuard(path, ttl_seconds=60)
+        nonce = "10" * 32
+
+        self.assertTrue(guard.consume(self.client_id, nonce, now=1000))
+        with self.assertRaisesRegex(PeerProtocolError, "Replayed"):
+            guard.consume(self.client_id, nonce, now=1060)
+
+        # Expiry is strict: the entry is removed once its age exceeds the TTL.
+        self.assertTrue(guard.consume(self.client_id, nonce, now=1061))
+
+    def test_replay_guard_scopes_nonce_to_peer_identity(self):
+        nonce = "11" * 32
+
+        self.assertTrue(
+            self.guard.consume(self.client_id, nonce, now=2000)
+        )
+        self.assertTrue(
+            self.guard.consume(self.server_id, nonce, now=2000)
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
