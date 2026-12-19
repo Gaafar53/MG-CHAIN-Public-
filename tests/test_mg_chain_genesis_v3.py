@@ -94,8 +94,8 @@ class V3LocalGenesisTests(unittest.TestCase):
 
     def test_v3_domains_are_distinct(self):
         from mg_chain_genesis_v3 import GENESIS_DOMAIN_V3, STATE_DOMAIN_V3
-        self.assertEqual(GENESIS_DOMAIN_V3, b"MG-CHAIN-GENESIS-MANIFEST-v3\\x00")
-        self.assertEqual(STATE_DOMAIN_V3, b"MG-CHAIN-GENESIS-STATE-v3\\x00")
+        self.assertEqual(GENESIS_DOMAIN_V3, b"MG-CHAIN-GENESIS-MANIFEST-v3\x00")
+        self.assertEqual(STATE_DOMAIN_V3, b"MG-CHAIN-GENESIS-STATE-v3\x00")
 
 
 if __name__ == "__main__":
