@@ -93,7 +93,6 @@ class V2CheckpointWitnessConsistencyTests(unittest.TestCase):
             expected_genesis_hash=self.genesis_hash,
         )
         with self.assertRaises(V2CheckpointProviderError):
-            with self.assertRaises(V2CheckpointProviderError):
             verify_checkpoint_witness_consistency_v2(
                 wrong_raw, [FakeWitness(self.raw), FakeWitness(self.raw)],
                 expected_chain_id=self.chain_id,
