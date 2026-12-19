@@ -248,7 +248,9 @@ class ReplayGuard:
 
     def consume(self, peer_id, client_nonce, *, now=None):
         _nonce(client_nonce, "client_nonce")
-        if not isinstance(peer_id, str) or not peer_id.startswith("mgp1-"):
+        if (not isinstance(peer_id, str) or len(peer_id) != 69
+                or not peer_id.startswith("mgp1-")
+                or any(ch not in "0123456789abcdef" for ch in peer_id[5:])):
             raise PeerProtocolError("Invalid peer ID for replay guard")
         current = int(time.time()) if now is None else now
         if type(current) is not int or current < 0:
