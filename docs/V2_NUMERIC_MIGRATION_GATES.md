@@ -8,7 +8,7 @@ Planning document only. Protocol v2 remains an isolated deterministic execution 
 
 Protocol v1 encodes balances, supply, transfer amounts, and nonces as JSON integers bounded by JavaScript's safe-integer limit. Protocol v2 uses canonical unsigned uint256 decimal strings and separate transaction, block, and state hash domains. Changing the v1 representation in place would change transaction IDs and state roots and could make existing records unverifiable.
 
-There is also a semantic migration question: a v1 integer value must not automatically be assumed to mean the same unit as a v2 base-unit amount. In particular, the existing v1 prototype cannot represent one whole MG as 10^18 base units. A migration must not multiply or reinterpret historical balances without an explicit, audited conversion rule.
+The current `mg_chain_state.py` source explicitly describes balances as integer base units, and its transfer validation error also calls the amount a base-unit value. This is the strongest unit evidence in the current implementation; the V2 migration must preserve those integers as base units rather than multiply them by 10^18. However, the V1 safe-integer ceiling is only 9,007,199,254,740,991 base units, or 0.009007199254740991 MG. Consequently V1 cannot represent one whole MG (10^18 base units), and it cannot represent a 1,000,000 MG supply in that unit. Before conversion, a real historical snapshot and the genesis/supply source must be checked against this implementation-level contract. If they disagree, migration must stop and the discrepancy must be resolved explicitly; do not silently reinterpret the old values.
 
 ## Required migration inputs
 
