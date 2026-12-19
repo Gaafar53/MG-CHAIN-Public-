@@ -90,3 +90,4 @@ jobs:
           node-version: "22"
       - run: node tests/v2_golden_vectors.mjs
       - run: node tests/v2_genesis_manifest.mjs
+      - run: node tests/v2_numeric_boundaries.mjs
