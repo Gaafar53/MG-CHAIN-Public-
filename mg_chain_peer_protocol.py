@@ -404,7 +404,7 @@ def decode_frame(frame):
             parse_constant=_reject_json_constant,
             parse_float=_finite_json_float,
         )
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
         raise PeerProtocolError("Invalid peer frame JSON") from error
     if not isinstance(message, dict):
         raise PeerProtocolError("Peer frame must contain a JSON object")
