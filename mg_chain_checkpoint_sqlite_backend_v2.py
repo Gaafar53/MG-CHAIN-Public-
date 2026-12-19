@@ -5,6 +5,7 @@ provide local append semantics, not independent anti-rollback protection.
 The signing key is injected by the caller and is never serialized here.
 """
 import base64
+from contextlib import closing
 import hashlib
 import json
 import sqlite3
@@ -62,7 +63,7 @@ class V2SQLiteSignedCheckpointBackend:
 
     def _initialize(self):
         try:
-            with self._connect() as connection:
+            with closing(self._connect()) as connection:
                 connection.execute("""
                     CREATE TABLE IF NOT EXISTS checkpoint_records (
                         sequence INTEGER PRIMARY KEY CHECK(sequence >= 0),
