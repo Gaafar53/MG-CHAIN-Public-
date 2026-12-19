@@ -79,14 +79,14 @@ class V2WitnessKeyAuthorizationPolicyTests(unittest.TestCase):
 
     def test_key_not_yet_active_is_rejected(self):
         policy = {"schema_version": 1, "keys": [
-            dict(self.entries[0], valid_from_sequence=5), self.entries[1]
+            dict(self.entries[0], valid_from_sequence=5), self.entries[1], self.entries[2]
         ]}
         with self.assertRaisesRegex(V2WitnessPolicyError, "not authorized"):
             self.authorize(policy=policy)
 
     def test_revoked_key_is_rejected_at_revocation_sequence(self):
         policy = {"schema_version": 1, "keys": [
-            dict(self.entries[0], revoked_at_sequence=4), self.entries[1]
+            dict(self.entries[0], revoked_at_sequence=4), self.entries[1], self.entries[2]
         ]}
         with self.assertRaisesRegex(V2WitnessPolicyError, "not authorized"):
             self.authorize(policy=policy)
