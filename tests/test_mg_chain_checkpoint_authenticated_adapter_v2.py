@@ -30,6 +30,7 @@ class SignedEnvelopeBackend:
         self.current = None
         self.force_mismatch = False
         self.force_conflict = False
+        self.fail_read = False
 
     @staticmethod
     def canonical(value):
@@ -53,6 +54,8 @@ class SignedEnvelopeBackend:
         ))
 
     def read_current_signed(self):
+        if self.fail_read:
+            raise OSError('simulated provider outage')
         return self.current
 
     def compare_and_append_signed(
@@ -211,6 +214,81 @@ class V2AuthenticatedCheckpointAdapterTests(unittest.TestCase):
                 self.adapter, self.bootstrap,
                 expected_chain_id=self.chain_id,
                 expected_genesis_hash=self.genesis_hash,
+            )
+
+
+    def test_reconcile_reports_already_appended_after_lost_response(self):
+        self.backend.current = self.backend.sign_record(self.bootstrap)
+        candidate = self.next_record()
+        self.backend.current = self.backend.sign_record(candidate)
+        self.assertEqual(
+            self.adapter.reconcile_append_outcome(
+                expected_sequence=0,
+                expected_record_hash=checkpoint_record_hash_v2(
+                    self.bootstrap, expected_chain_id=self.chain_id,
+                    expected_genesis_hash=self.genesis_hash,
+                ),
+                next_record_bytes=self.backend.canonical(candidate),
+            ),
+            self.adapter.ALREADY_APPENDED,
+        )
+
+    def test_reconcile_reports_not_appended_when_previous_tip_remains(self):
+        self.backend.current = self.backend.sign_record(self.bootstrap)
+        candidate = self.next_record()
+        self.assertEqual(
+            self.adapter.reconcile_append_outcome(
+                expected_sequence=0,
+                expected_record_hash=checkpoint_record_hash_v2(
+                    self.bootstrap, expected_chain_id=self.chain_id,
+                    expected_genesis_hash=self.genesis_hash,
+                ),
+                next_record_bytes=self.backend.canonical(candidate),
+            ),
+            self.adapter.NOT_APPENDED,
+        )
+
+    def test_reconcile_reports_conflict_for_different_advanced_tip(self):
+        other = dict(self.next_record(), block_hash="c" * 64)
+        self.backend.current = self.backend.sign_record(other)
+        self.assertEqual(
+            self.adapter.reconcile_append_outcome(
+                expected_sequence=0,
+                expected_record_hash=checkpoint_record_hash_v2(
+                    self.bootstrap, expected_chain_id=self.chain_id,
+                    expected_genesis_hash=self.genesis_hash,
+                ),
+                next_record_bytes=self.backend.canonical(self.next_record()),
+            ),
+            self.adapter.CONFLICT,
+        )
+
+    def test_reconcile_bootstrap_empty_provider_is_not_appended(self):
+        self.assertEqual(
+            self.adapter.reconcile_append_outcome(
+                expected_sequence=None, expected_record_hash=None,
+                next_record_bytes=self.backend.canonical(self.bootstrap),
+            ),
+            self.adapter.NOT_APPENDED,
+        )
+
+    def test_reconcile_provider_outage_fails_closed(self):
+        self.backend.fail_read = True
+        with self.assertRaisesRegex(V2CheckpointProviderError, "during reconciliation"):
+            self.adapter.reconcile_append_outcome(
+                expected_sequence=None, expected_record_hash=None,
+                next_record_bytes=self.backend.canonical(self.bootstrap),
+            )
+
+    def test_reconcile_rejects_invalid_signed_tip(self):
+        self.backend.current = self.backend.canonical({
+            "envelope_version": 1, "key_id": self.key_id,
+            "record": self.bootstrap, "signature": "invalid",
+        })
+        with self.assertRaises(ValueError):
+            self.adapter.reconcile_append_outcome(
+                expected_sequence=None, expected_record_hash=None,
+                next_record_bytes=self.backend.canonical(self.bootstrap),
             )
 
 
