@@ -20,7 +20,7 @@ from mg_chain_finality_v3 import (
     V3CertificateError, verify_v3_phase_certificate,
 )
 
-DOMAIN = b"MG-CHAIN-ROUND-CHANGE-v3\\x00"
+DOMAIN = b"MG-CHAIN-ROUND-CHANGE-v3\x00"
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 MAX_SIGNATURE_B64_CHARS = 128
 MAX_LOCK_VOTES = 100
