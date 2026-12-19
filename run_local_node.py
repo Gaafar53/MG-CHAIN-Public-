@@ -7,7 +7,6 @@ validator. It binds only to 127.0.0.1 and never exports the private key.
 import argparse
 import asyncio
 import json
-import signal
 from pathlib import Path
 
 from mg_peer_identity import load_or_create_identity, describe_identity
@@ -24,8 +23,8 @@ DATA_DIR = ROOT / "data"
 REPLAY_DB = DATA_DIR / "local_replay_guard.sqlite3"
 
 
-async def check_node(port):
-    key = load_or_create_identity(KEY_FILE)
+async def check_node(port, key_file=KEY_FILE):
+    key = load_or_create_identity(key_file)
     identity = describe_identity(key)
     trusted = {identity["peer_id"]: key.get_verifying_key().to_der()}
     reader = writer = None
@@ -69,15 +68,15 @@ async def check_node(port):
                 pass
 
 
-async def serve(port):
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    key = load_or_create_identity(KEY_FILE)
+async def serve(port, key_file=KEY_FILE, replay_db=REPLAY_DB):
+    Path(replay_db).parent.mkdir(parents=True, exist_ok=True)
+    key = load_or_create_identity(key_file)
     identity = describe_identity(key)
     public_key = key.get_verifying_key().to_der()
     runtime = PeerNodeRuntime(
         signing_key=key,
         trusted_peers={identity["peer_id"]: public_key},
-        replay_guard=ReplayGuard(REPLAY_DB),
+        replay_guard=ReplayGuard(replay_db),
         max_connections=4,
         handshake_timeout=5,
         idle_timeout=30,
@@ -98,16 +97,22 @@ async def serve(port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--key-file", type=Path, default=KEY_FILE,
+                        help="Persistent identity PEM path")
+    parser.add_argument("--replay-db", type=Path, default=REPLAY_DB,
+                        help="Replay-protection SQLite database path")
     parser.add_argument("--check", action="store_true",
                         help="authenticate to the local node and print status")
     args = parser.parse_args()
-    if not 1 <= args.port <= 65535:
-        parser.error("--port must be between 1 and 65535")
+    if not 0 <= args.port <= 65535:
+        parser.error("--port must be between 0 and 65535")
+    if args.check and args.port == 0:
+        parser.error("--port must be between 1 and 65535 when using --check")
     if args.check:
-        asyncio.run(check_node(args.port))
+        asyncio.run(check_node(args.port, args.key_file))
     else:
         try:
-            asyncio.run(serve(args.port))
+            asyncio.run(serve(args.port, args.key_file, args.replay_db))
         except KeyboardInterrupt:
             print("\nMG-CHAIN local node stopped.")
 
