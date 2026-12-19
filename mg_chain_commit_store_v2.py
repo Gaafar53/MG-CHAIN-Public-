@@ -225,7 +225,59 @@ class V2CommitStore:
             "precommit_quorum_verified": True,
         }
 
+    def verify_recovery(self):
+        """Fail closed unless every stored block and the tip form one valid chain."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT height,block_hash,parent_hash,state_root,block_json,state_json "
+                "FROM v2_blocks ORDER BY height"
+            ).fetchall()
+            tip = db.execute(
+                "SELECT height,block_hash FROM v2_tip WHERE singleton=1"
+            ).fetchone()
+
+        if not rows:
+            if tip is not None:
+                raise V2CommitStoreError("Canonical tip exists without stored blocks")
+            return {"ok": True, "height": 0, "block_count": 0}
+        if tip is None:
+            raise V2CommitStoreError("Stored blocks exist without a canonical tip")
+
+        previous_hash = None
+        expected_height = 1
+        for row in rows:
+            height, stored_hash, stored_parent, stored_root = row[:4]
+            try:
+                block = json.loads(row[4])
+                state = json.loads(row[5])
+                validate_block_v2(
+                    block, expected_height=expected_height,
+                    expected_parent_hash=stored_parent,
+                )
+                validate_state_v2(state)
+                calculated_root = state_root_v2(state)
+            except (ValueError, TypeError, KeyError, V2ValidationError) as error:
+                raise V2CommitStoreError(
+                    "Stored chain record failed recovery validation"
+                ) from error
+            if (block.get("block_hash") != stored_hash
+                    or block.get("parent_hash") != stored_parent
+                    or calculated_root != stored_root):
+                raise V2CommitStoreError(
+                    "Stored block metadata or state root mismatch"
+                )
+            if expected_height > 1 and stored_parent != previous_hash:
+                raise V2CommitStoreError("Stored chain has a parent-link discontinuity")
+            previous_hash = stored_hash
+            expected_height += 1
+
+        last_height = expected_height - 1
+        if tip != (last_height, previous_hash):
+            raise V2CommitStoreError("Canonical tip does not match recovered chain")
+        return {"ok": True, "height": last_height, "block_count": len(rows)}
+
     def get_tip(self):
+        self.verify_recovery()
         with self._connect() as db:
             tip = db.execute(
                 "SELECT height, block_hash FROM v2_tip WHERE singleton=1"
@@ -237,21 +289,29 @@ class V2CommitStore:
     def get_block(self, height):
         with self._connect() as db:
             row = db.execute(
-                "SELECT block_json,state_json,state_root,prevotes_json,precommits_json "
+                "SELECT block_hash,parent_hash,block_json,state_json,state_root,prevotes_json,precommits_json "
                 "FROM v2_blocks WHERE height=?", (height,)
             ).fetchone()
         if row is None:
             return None
         try:
-            block, state = json.loads(row[0]), json.loads(row[1])
-            prevotes, precommits = json.loads(row[3]), json.loads(row[4])
+            stored_hash, stored_parent = row[0], row[1]
+            block, state = json.loads(row[2]), json.loads(row[3])
+            state_root, prevotes, precommits = row[4], json.loads(row[5]), json.loads(row[6])
+            validate_block_v2(
+                block, expected_height=height,
+                expected_parent_hash=stored_parent,
+            )
             validate_state_v2(state)
-            if state_root_v2(state) != row[2]:
+            if (block.get("block_hash") != stored_hash
+                    or block.get("parent_hash") != stored_parent):
+                raise V2CommitStoreError("Stored block metadata mismatch")
+            if state_root_v2(state) != state_root:
                 raise V2CommitStoreError("Recovered state root mismatch")
         except (ValueError, TypeError, KeyError, V2ValidationError) as error:
             raise V2CommitStoreError("Stored block failed recovery validation") from error
         return {
-            "block": block, "state": state, "state_root": row[2],
+            "block": block, "state": state, "state_root": state_root,
             "prevotes": prevotes, "precommits": precommits,
             "committed": True, "finalized": False,
         }
