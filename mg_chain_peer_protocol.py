@@ -7,6 +7,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import math
 import secrets
 import sqlite3
 import time
@@ -380,6 +381,13 @@ def _reject_json_constant(value):
     raise PeerProtocolError("Non-finite JSON numbers are not allowed")
 
 
+def _finite_json_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise PeerProtocolError("Non-finite JSON numbers are not allowed")
+    return number
+
+
 def decode_frame(frame):
     """Decode exactly one complete bounded frame."""
     if not isinstance(frame, bytes) or len(frame) < 4:
@@ -394,6 +402,7 @@ def decode_frame(frame):
             frame[4:].decode("ascii"),
             object_pairs_hook=_unique_json_object,
             parse_constant=_reject_json_constant,
+            parse_float=_finite_json_float,
         )
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise PeerProtocolError("Invalid peer frame JSON") from error
