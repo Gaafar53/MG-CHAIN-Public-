@@ -65,6 +65,18 @@ class MGChainStateTests(unittest.TestCase):
         with self.assertRaisesRegex(StateTransitionError, "nonce"):
             apply_transfer(self.state, self.transfer(nonce=2))
 
+    def test_v1_rejects_one_whole_mg_in_base_units(self):
+        one_mg_base_units = 10 ** 18
+        with self.assertRaisesRegex(StateTransitionError, "positive integer base-unit"):
+            apply_transfer(self.state, self.transfer(amount=one_mg_base_units))
+
+        oversized = {
+            "accounts": {"mg1-alice": {"balance": one_mg_base_units, "nonce": 0}},
+            "total_supply": one_mg_base_units,
+        }
+        with self.assertRaisesRegex(StateTransitionError, "Invalid total supply"):
+            validate_state(oversized)
+
     def test_zero_and_boolean_amount_rejected(self):
         for amount in (0, True, -1):
             with self.subTest(amount=amount):
