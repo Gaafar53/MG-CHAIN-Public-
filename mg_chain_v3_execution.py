@@ -10,7 +10,7 @@ from mg_chain_genesis_v3 import V3GenesisError, genesis_state_root_v3
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
 PROTOCOL_VERSION = 3
-TX_DOMAIN_V3 = b"MG-CHAIN-TRANSACTION-v3\\x00"
+TX_DOMAIN_V3 = b"MG-CHAIN-TRANSACTION-v3\x00"
 ACCOUNT_RE = re.compile(r"^mg3-test-[a-z0-9][a-z0-9-]{0,47}$")
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 TX_FIELDS = {"network", "chain_id", "protocol_version", "type", "payload"}
