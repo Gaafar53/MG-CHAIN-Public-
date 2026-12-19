@@ -11,6 +11,7 @@ from mg_chain_consensus_votes_v2 import validator_id_v2
 from mg_chain_crypto import NIST256p, SigningKey, util
 import mg_chain_consensus_votes_v2 as votes_v2
 from mg_chain_state_v2 import build_block_v2, transaction_id_v2
+from mg_chain_round_change_v2 import sign_v2_round_change
 
 
 class V2CommitStoreTests(unittest.TestCase):
@@ -63,6 +64,25 @@ class V2CommitStoreTests(unittest.TestCase):
             self.validators, self.state, expected_height=1,
             expected_parent_hash=self.parent, round_number=0,
         )
+
+    def round_change_bundle(self):
+        lock = {
+            "round": 0, "block_hash": self.block["block_hash"],
+            "parent_hash": self.parent,
+        }
+        messages = [
+            sign_v2_round_change(
+                key, height=1, new_round=1, lock=lock,
+            )
+            for key in self.keys[:3]
+        ]
+        proof = self.votes("PREVOTE", round_number=0)
+        return {
+            "messages": messages,
+            "lock_proofs_by_validator": {
+                message["validator_id"]: proof for message in messages
+            },
+        }
 
     def commit_second(self, parent_state):
         parent_hash = self.block["block_hash"]
@@ -187,15 +207,8 @@ class V2CommitStoreTests(unittest.TestCase):
         self.assertEqual(recovered["state"], self.state)
 
     def test_higher_round_commit_rejects_unverified_caller_claim(self):
-        evidence = {
-            "valid": True, "height": 1, "new_round": 1,
-            "highest_lock": {
-                "round": 0, "block_hash": self.block["block_hash"],
-                "parent_hash": self.parent,
-            },
-            "ambiguous": False, "unlocked": False,
-        }
-        with self.assertRaisesRegex(V2CommitStoreError, "Higher-round commits are disabled"):
+        evidence = {"valid": True, "height": 1, "new_round": 1}
+        with self.assertRaisesRegex(V2CommitStoreError, "Complete signed round-change evidence"):
             self.store.commit_block_v2(
                 self.block, self.votes("PREVOTE", round_number=1),
                 self.votes("PRECOMMIT", round_number=1),
@@ -204,6 +217,20 @@ class V2CommitStoreTests(unittest.TestCase):
                 round_change_evidence=evidence,
             )
         self.assertEqual(self.store.get_tip()["height"], 0)
+
+    def test_higher_round_commit_persists_verified_signed_evidence(self):
+        evidence = self.round_change_bundle()
+        result = self.store.commit_block_v2(
+            self.block, self.votes("PREVOTE", round_number=1),
+            self.votes("PRECOMMIT", round_number=1),
+            self.validators, self.state, expected_height=1,
+            expected_parent_hash=self.parent, round_number=1,
+            round_change_evidence=evidence,
+        )
+        self.assertTrue(result["round_change_verified"])
+        recovered = self.store.get_block(1)
+        self.assertEqual(recovered["round_change_evidence"], evidence)
+        self.assertEqual(self.store.get_tip()["height"], 1)
 
 
     def test_recovery_rejects_tampered_block_hash(self):
