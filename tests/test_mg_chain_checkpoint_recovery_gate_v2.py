@@ -16,7 +16,12 @@ from mg_chain_checkpoint_recovery_gate_v2 import (
 from mg_chain_commit_store_v2 import V2CommitStore
 from mg_chain_consensus_votes_v2 import validator_id_v2
 from mg_chain_crypto import NIST256p, SigningKey, util
-from mg_chain_genesis_v2 import build_genesis_manifest, genesis_manifest_hash
+from mg_chain_genesis_v2 import (
+    build_genesis_manifest, genesis_manifest_hash, genesis_state,
+)
+from mg_chain_state_v2 import build_block_v2
+import mg_chain_consensus_votes_v2 as votes_v2
+from mg_chain_trusted_recovery_v2 import V2TrustedRecoveryError
 
 
 class ReadOnlySignedBackend:
@@ -49,6 +54,11 @@ class CheckpointedRecoveryGateTests(unittest.TestCase):
             validator_public_keys=self.validators,
         )
         self.genesis_hash = genesis_manifest_hash(self.manifest)
+        self.genesis = genesis_state(self.manifest)
+        self.block = build_block_v2(
+            height=1, parent_hash=self.genesis_hash,
+            proposer_id=next(iter(self.validators)), transactions=[],
+        )
         self.chain_id = 7737005
         self.signer = SigningKey.from_secret_exponent(23, curve=NIST256p)
         self.public_der = self.signer.get_verifying_key().to_der()
@@ -71,8 +81,8 @@ class CheckpointedRecoveryGateTests(unittest.TestCase):
             "genesis_hash": self.genesis_hash,
             "height": height,
             "block_hash": block_hash,
-            "sequence": 0,
-            "previous_record_hash": None,
+            "sequence": height,
+            "previous_record_hash": None if height == 0 else "d" * 64,
         }
         body = {
             "envelope_version": 1,
@@ -94,6 +104,30 @@ class CheckpointedRecoveryGateTests(unittest.TestCase):
                 self.genesis_hash if adapter_genesis_hash is None
                 else adapter_genesis_hash
             ),
+        )
+
+    def votes(self, phase):
+        result = []
+        for key in self.keys[:3]:
+            identity = validator_id_v2(key.get_verifying_key().to_der())
+            vote = {
+                "network": "MG-CHAIN", "chain_id": self.chain_id,
+                "protocol_version": 2, "height": 1, "round": 0,
+                "phase": phase, "block_hash": self.block["block_hash"],
+                "parent_hash": self.genesis_hash, "validator_id": identity,
+            }
+            vote["signature"] = base64.b64encode(key.sign(
+                votes_v2._payload(vote), hashfunc=hashlib.sha256,
+                sigencode=util.sigencode_der,
+            )).decode("ascii")
+            result.append(vote)
+        return result
+
+    def commit_one_block(self):
+        return self.store.commit_block_v2(
+            self.block, self.votes("PREVOTE"), self.votes("PRECOMMIT"),
+            self.validators, self.genesis, expected_height=1,
+            expected_parent_hash=self.genesis_hash, round_number=0,
         )
 
     def verify(self, provider):
@@ -141,6 +175,24 @@ class CheckpointedRecoveryGateTests(unittest.TestCase):
         result = self.verify(self.provider_for())
         self.assertEqual(result["height"], 0)
         self.assertEqual(self.store.get_tip()["height"], 0)
+
+    def test_local_suffix_after_checkpoint_is_verified_but_not_anchored(self):
+        self.commit_one_block()
+        result = self.verify(self.provider_for())
+        self.assertTrue(result["trusted"])
+        self.assertTrue(result["checkpoint_is_ancestor"])
+        self.assertEqual(result["checkpoint_status"],
+                         "VERIFIED_EXTENSION_PENDING_EXTERNAL_APPEND")
+        self.assertEqual(result["uncheckpointed_block_count"], 1)
+        self.assertFalse(result["local_tip_externally_checkpointed"])
+
+    def test_checkpoint_hash_divergence_is_rejected(self):
+        self.commit_one_block()
+        provider = self.provider_for(height=1, block_hash="c" * 64)
+        with self.assertRaisesRegex(
+            V2TrustedRecoveryError, "does not extend the external rollback checkpoint"
+        ):
+            self.verify(provider)
 
 
 if __name__ == "__main__":
