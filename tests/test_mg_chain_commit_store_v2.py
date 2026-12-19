@@ -76,7 +76,12 @@ class V2CommitStoreTests(unittest.TestCase):
             )
             for key in self.keys[:3]
         ]
-        proof = self.votes("PREVOTE", round_number=0)
+        proof = {
+            "height": 1, "round": 0,
+            "block_hash": self.block["block_hash"],
+            "parent_hash": self.parent,
+            "prevotes": self.votes("PREVOTE", round_number=0),
+        }
         return {
             "messages": messages,
             "lock_proofs_by_validator": {
