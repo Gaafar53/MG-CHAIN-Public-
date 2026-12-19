@@ -58,7 +58,6 @@ class CheckpointedRecoveryGateTests(unittest.TestCase):
         self.key_id = hashlib.sha256(self.public_der).hexdigest()
 
     def tearDown(self):
-        self.store.close()
         self.temp.cleanup()
 
     @staticmethod
@@ -68,7 +67,7 @@ class CheckpointedRecoveryGateTests(unittest.TestCase):
             ensure_ascii=True, allow_nan=False,
         ).encode("ascii")
 
-    def provider_for(self, height=0, block_hash=None):
+    def provider_for(self, height=0, block_hash=None, adapter_genesis_hash=None):
         record = {
             "schema_version": 1,
             "chain_id": self.chain_id,
@@ -94,7 +93,10 @@ class CheckpointedRecoveryGateTests(unittest.TestCase):
         return V2AuthenticatedCheckpointProviderAdapter(
             backend, {self.key_id: self.public_der},
             expected_chain_id=self.chain_id,
-            expected_genesis_hash=self.genesis_hash,
+            expected_genesis_hash=(
+                self.genesis_hash if adapter_genesis_hash is None
+                else adapter_genesis_hash
+            ),
         )
 
     def verify(self, provider):
@@ -134,11 +136,7 @@ class CheckpointedRecoveryGateTests(unittest.TestCase):
             self.verify(provider)
 
     def test_wrong_genesis_identity_is_rejected_by_adapter(self):
-        provider = V2AuthenticatedCheckpointProviderAdapter(
-            ReadOnlySignedBackend(None), {self.key_id: self.public_der},
-            expected_chain_id=self.chain_id,
-            expected_genesis_hash="f" * 64,
-        )
+        provider = self.provider_for(adapter_genesis_hash="f" * 64)
         with self.assertRaises(V2CheckpointProviderError):
             self.verify(provider)
 
