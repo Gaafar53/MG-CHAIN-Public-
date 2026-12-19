@@ -18,7 +18,7 @@ class V3CertificateEvidenceTests(unittest.TestCase):
             for key in self.keys
         }
         self.target = {
-            "validator_set_epoch": 7,
+            "expected_validator_set_epoch": 7,
             "height": 12,
             "round_number": 2,
             "phase": "PRECOMMIT",
@@ -26,7 +26,11 @@ class V3CertificateEvidenceTests(unittest.TestCase):
             "parent_hash": "b" * 64,
         }
         self.votes = [
-            create_vote_v3(key, self.public, **self.target)
+            create_vote_v3(
+                key, self.public, validator_set_epoch=7,
+                height=12, round_number=2, phase="PRECOMMIT",
+                block_hash="a" * 64, parent_hash="b" * 64,
+            )
             for key in self.keys[:3]
         ]
 
