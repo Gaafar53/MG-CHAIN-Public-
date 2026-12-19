@@ -117,6 +117,12 @@ def verify_trusted_recovery_v2(
             "checkpoint_is_ancestor": expected_tip is not None,
             "checkpoint_height": 0 if expected_tip is not None else None,
             "uncheckpointed_block_count": 0,
+            "checkpoint_status": (
+                "TIP_MATCHES_EXTERNAL_CHECKPOINT"
+                if expected_tip is not None else "NOT_CONFIGURED"
+            ),
+            "tip_externally_checkpointed": expected_tip is not None,
+            "checkpoint_advance_required": False,
             "finalized": False,
         }
 
@@ -216,6 +222,18 @@ def verify_trusted_recovery_v2(
         ),
         "uncheckpointed_block_count": (
             height - expected_tip["height"] if expected_tip is not None else None
+        ),
+        "checkpoint_status": (
+            "NOT_CONFIGURED" if expected_tip is None else
+            "TIP_MATCHES_EXTERNAL_CHECKPOINT"
+            if height == expected_tip["height"] else
+            "VERIFIED_EXTENSION_PENDING_EXTERNAL_APPEND"
+        ),
+        "tip_externally_checkpointed": (
+            expected_tip is not None and height == expected_tip["height"]
+        ),
+        "checkpoint_advance_required": (
+            expected_tip is not None and height > expected_tip["height"]
         ),
         "finalized": False,
     }

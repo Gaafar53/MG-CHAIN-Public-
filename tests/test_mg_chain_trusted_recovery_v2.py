@@ -128,6 +128,9 @@ class V2TrustedRecoveryTests(unittest.TestCase):
         self.assertTrue(result["cryptographic_certificates_verified"])
         self.assertTrue(result["state_replay_verified"])
         self.assertEqual(result["height"], 1)
+        self.assertEqual(result["checkpoint_status"], "NOT_CONFIGURED")
+        self.assertFalse(result["tip_externally_checkpointed"])
+        self.assertFalse(result["checkpoint_advance_required"])
         self.assertFalse(result["finalized"])
 
     def test_wrong_operator_pinned_genesis_hash_is_rejected(self):
@@ -283,6 +286,12 @@ class V2TrustedRecoveryTests(unittest.TestCase):
         self.assertTrue(result["checkpoint_is_ancestor"])
         self.assertEqual(result["checkpoint_height"], 1)
         self.assertEqual(result["uncheckpointed_block_count"], 1)
+        self.assertEqual(
+            result["checkpoint_status"],
+            "VERIFIED_EXTENSION_PENDING_EXTERNAL_APPEND",
+        )
+        self.assertFalse(result["tip_externally_checkpointed"])
+        self.assertTrue(result["checkpoint_advance_required"])
         self.assertEqual(result["height"], 2)
 
     def test_recovery_rejects_chain_that_diverges_at_checkpoint_height(self):
