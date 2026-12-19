@@ -262,8 +262,13 @@ class V2TrustedRecoveryTests(unittest.TestCase):
     def test_recovery_rejects_rollback_to_older_valid_database_snapshot(self):
         self.commit()
         snapshot_path = str(Path(self.temp.name) / "height-one.sqlite3")
-        with sqlite3.connect(self.path) as source, sqlite3.connect(snapshot_path) as snapshot:
+        source = sqlite3.connect(self.path)
+        snapshot = sqlite3.connect(snapshot_path)
+        try:
             source.backup(snapshot)
+        finally:
+            snapshot.close()
+            source.close()
 
         first_hash = self.block["block_hash"]
         first_state = self.store.get_block(1)["state"]
