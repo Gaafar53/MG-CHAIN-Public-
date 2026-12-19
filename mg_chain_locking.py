@@ -113,12 +113,12 @@ class LockStateStore:
                 old_round, old_hash, old_parent = row
                 if parent_hash != old_parent:
                     raise LockStateError("Parent mismatch cannot replace an existing height lock")
-                if block_hash != old_hash:
-                    raise LockStateError(
-                        "Conflicting target refused until a reviewed safe round-change protocol exists"
-                    )
                 if round_number < old_round:
                     raise LockStateError("Stale PREVOTE proof cannot change the lock")
+                if block_hash != old_hash:
+                    raise LockStateError(
+                        "Conflicting target requires a strictly higher-round proof and a reviewed safe round-change protocol"
+                    )
                 if round_number == old_round:
                     db.execute("COMMIT")
                     return self.get_lock(height)
