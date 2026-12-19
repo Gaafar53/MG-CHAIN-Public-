@@ -48,8 +48,6 @@ def _validate_validator_set(epoch, validator_public_keys):
         raise V3VoteError("Validator-set epoch must be a non-negative integer")
     if not isinstance(validator_public_keys, dict) or len(validator_public_keys) < 4:
         raise V3VoteError("A validator set of at least four is required")
-    if (len(validator_public_keys) - 1) % 3 != 0:
-        raise V3VoteError("Validator set must satisfy N = 3f + 1")
     normalized = {}
     key_fingerprints = set()
     for identity, der in validator_public_keys.items():
@@ -60,6 +58,8 @@ def _validate_validator_set(epoch, validator_public_keys):
             raise V3VoteError("Duplicate validator identity or public key")
         normalized[actual] = der
         key_fingerprints.add(der)
+    if (len(normalized) - 1) % 3 != 0:
+        raise V3VoteError("Validator set must satisfy N = 3f + 1")
     return normalized
 
 
