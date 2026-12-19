@@ -205,11 +205,14 @@ class PeerProtocolTests(unittest.TestCase):
                     guard.consume(self.client_id, nonce, now=4000)
 
         for malformed_peer_id in (
+            None, 123, b"mgp1-" + (b"a" * 64),
             "untrusted-format", "mgp1-short", "mgp1-" + ("A" * 64),
-            "mgp1-" + ("g" * 64),
+            "mgp1-" + ("g" * 64), "mgp1-" + ("a" * 65),
         ):
             with self.subTest(peer_id=malformed_peer_id):
-                with self.assertRaisesRegex(PeerProtocolError, "Invalid peer ID"):
+                with self.assertRaisesRegex(
+                    PeerProtocolError, "Invalid peer ID"
+                ):
                     guard.consume(malformed_peer_id, "13" * 32, now=4000)
 
     def test_replay_guard_rejects_invalid_timestamps(self):
