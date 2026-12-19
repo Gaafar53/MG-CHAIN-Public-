@@ -165,8 +165,12 @@ def verify_validator_set_transition_v3(
         public_der = current_validator_public_keys.get(identity)
         if public_der is None:
             raise V3ValidatorTransitionError("Unknown transition signer")
+        signature = item["signature"]
+        if not isinstance(signature, str) or len(signature) > 128:
+            raise V3ValidatorTransitionError(
+                "Malformed or oversized transition signature")
         try:
-            raw_signature = base64.b64decode(item["signature"], validate=True)
+            raw_signature = base64.b64decode(signature, validate=True)
             VerifyingKey.from_der(public_der).verify(
                 raw_signature, payload, hashfunc=hashlib.sha256,
                 sigdecode=util.sigdecode_der,
