@@ -441,7 +441,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
             for identity, key in private_keys.items()
         }
         message = (
-            b"MG-CHAIN-V2-WITNESS-HEAD-PIN\\x00"
+            b"MG-CHAIN-V2-WITNESS-HEAD-PIN\x00"
             + json.dumps(
                 pin, sort_keys=True, separators=(",", ":"),
                 ensure_ascii=True, allow_nan=False,
