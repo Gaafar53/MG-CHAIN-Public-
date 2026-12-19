@@ -133,6 +133,34 @@ class V3ValidatorTransitionJournal:
             "active_validator_set_changed": False,
         }
 
+    def read_verified_history(self, *, trusted_initial_epoch,
+                              trusted_initial_validator_public_keys,
+                              expected_initial_validator_set_hash,
+                              expected_history_head_hash=None):
+        """Return verified transition proposals and state from one read snapshot."""
+        db = self._connect()
+        try:
+            db.execute("BEGIN")
+            rows = db.execute(
+                "SELECT epoch, previous_record_hash, record_hash, transition_json, signatures_json "
+                "FROM v3_validator_transitions ORDER BY epoch"
+            ).fetchall()
+            state = self._verify_rows(
+                rows, trusted_initial_epoch=trusted_initial_epoch,
+                trusted_initial_validator_public_keys=trusted_initial_validator_public_keys,
+                expected_initial_validator_set_hash=expected_initial_validator_set_hash,
+                expected_history_head_hash=expected_history_head_hash,
+            )
+            transitions = [json.loads(row[3]) for row in rows]
+            db.rollback()
+            return {"state": state, "transitions": transitions}
+        except Exception:
+            if db.in_transaction:
+                db.rollback()
+            raise
+        finally:
+            db.close()
+
     def verify_history(self, *, trusted_initial_epoch,
                        trusted_initial_validator_public_keys,
                        expected_initial_validator_set_hash,
