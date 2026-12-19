@@ -137,6 +137,8 @@ def _verify_approval(raw, approvers, *, expected_policy_sequence,
     if type(envelope["approval_version"]) is not int or envelope["approval_version"] != 1:
         raise V2PolicyGovernanceError("Unsupported approval envelope version")
     approver_id = envelope["approver_id"]
+    if not isinstance(approver_id, str) or not approver_id or len(approver_id) > 128:
+        raise V2PolicyGovernanceError("Malformed governance approver identity")
     approver = approvers.get(approver_id)
     if approver is None or envelope["key_id"] != approver["key_id"]:
         raise V2PolicyGovernanceError("Approval signer is not an active pinned approver")
