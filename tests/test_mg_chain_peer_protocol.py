@@ -204,8 +204,13 @@ class PeerProtocolTests(unittest.TestCase):
                 ):
                     guard.consume(self.client_id, nonce, now=4000)
 
-        with self.assertRaisesRegex(PeerProtocolError, "Invalid peer ID"):
-            guard.consume("untrusted-format", "13" * 32, now=4000)
+        for malformed_peer_id in (
+            "untrusted-format", "mgp1-short", "mgp1-" + ("A" * 64),
+            "mgp1-" + ("g" * 64),
+        ):
+            with self.subTest(peer_id=malformed_peer_id):
+                with self.assertRaisesRegex(PeerProtocolError, "Invalid peer ID"):
+                    guard.consume(malformed_peer_id, "13" * 32, now=4000)
 
     def test_replay_guard_rejects_invalid_timestamps(self):
         path = str(Path(self.tmp.name) / "timestamp-validation.sqlite")
