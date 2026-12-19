@@ -1,7 +1,10 @@
 import unittest
 
 from mg_chain_checkpoint_provider_v2 import V2CheckpointProviderError
-from mg_chain_checkpoint_record_v2 import canonical_checkpoint_record_bytes_v2
+from mg_chain_checkpoint_record_v2 import (
+    canonical_checkpoint_record_bytes_v2,
+    checkpoint_record_hash_v2,
+)
 from mg_chain_checkpoint_witness_consistency_v2 import (
     verify_checkpoint_witness_consistency_v2,
 )
@@ -54,7 +57,13 @@ class V2CheckpointWitnessConsistencyTests(unittest.TestCase):
             self.verify([FakeWitness(self.raw)])
 
     def test_disagreeing_witness_rejected(self):
-        different = dict(self.record, sequence=1, height=1, block_hash="b" * 64)
+        different = dict(
+            self.record, sequence=1, height=1, block_hash="b" * 64,
+            previous_record_hash=checkpoint_record_hash_v2(
+                self.record, expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            ),
+        )
         different_raw = canonical_checkpoint_record_bytes_v2(
             different, expected_chain_id=self.chain_id,
             expected_genesis_hash=self.genesis_hash,
@@ -84,6 +93,7 @@ class V2CheckpointWitnessConsistencyTests(unittest.TestCase):
             expected_genesis_hash=self.genesis_hash,
         )
         with self.assertRaises(V2CheckpointProviderError):
+            with self.assertRaises(V2CheckpointProviderError):
             verify_checkpoint_witness_consistency_v2(
                 wrong_raw, [FakeWitness(self.raw), FakeWitness(self.raw)],
                 expected_chain_id=self.chain_id,
