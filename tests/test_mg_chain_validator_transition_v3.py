@@ -3,7 +3,7 @@ import unittest
 from mg_chain_crypto import NIST256p, SigningKey
 from mg_chain_consensus_votes_v3 import validator_id_v3, validator_set_hash_v3
 from mg_chain_validator_transition_v3 import (
-    V3ValidatorTransitionError,
+    DOMAIN, V3ValidatorTransitionError,
     build_validator_set_transition_v3,
     sign_validator_set_transition_v3,
     verify_validator_set_transition_v3,
