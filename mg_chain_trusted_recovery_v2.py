@@ -6,6 +6,8 @@ signatures. For non-zero rounds it also revalidates the persisted signed
 round-change quorum and every attached lock proof before checking the selected
 safe proposal target. It remains read-only and does not activate finality.
 """
+import re
+
 from mg_chain_finality_v2 import (
     V2FinalityEvidenceError, verify_precommit_certificate_v2,
 )
