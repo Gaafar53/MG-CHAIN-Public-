@@ -360,5 +360,23 @@ class GovernedPolicyHistoryTests(unittest.TestCase):
             self.assertEqual(store.read_state()["record_count"], 2)
 
 
+    def test_sqlite_policy_store_initialization_is_idempotent_for_same_verified_head(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = self._new_sqlite_policy_store(directory)
+            history, head, approvals = self.valid()
+            first = store.initialize(
+                history, self.policy, head, approvals, self.authority_keys,
+                self.governance_keys, self.governance_policy,
+            )
+            second = store.initialize(
+                history, self.policy, head, approvals, self.authority_keys,
+                self.governance_keys, self.governance_policy,
+            )
+            self.assertEqual(first["status"], "INITIALIZED")
+            self.assertEqual(second["status"], "ALREADY_INITIALIZED")
+            self.assertEqual(store.read_state()["current_policy"], self.policy)
+
+
+
 if __name__ == "__main__":
     unittest.main()
