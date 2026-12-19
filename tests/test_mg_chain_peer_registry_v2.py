@@ -41,6 +41,17 @@ class V2PeerRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(V2PeerRegistryError, "does not exist"):
             self.registry.approve_peer("mgp1-" + "f" * 64)
 
+    def test_revoked_peer_is_removed_and_requires_reapproval(self):
+        self.registry.add_signed_record(self.record, self.public, now=100)
+        self.registry.approve_peer(self.peer_id)
+        self.assertEqual(self.registry.revoke_peer(self.peer_id)["revoked"], True)
+        self.assertEqual(self.registry.list_approved(now=100), [])
+        with self.assertRaisesRegex(V2PeerRegistryError, "does not exist"):
+            self.registry.approve_peer(self.peer_id)
+        self.registry.unrevoke_peer(self.peer_id)
+        self.registry.approve_peer(self.peer_id)
+        self.assertEqual(len(self.registry.list_approved(now=100)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
