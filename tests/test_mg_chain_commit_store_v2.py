@@ -186,7 +186,7 @@ class V2CommitStoreTests(unittest.TestCase):
         recovered = self.store.get_block(2)
         self.assertEqual(recovered["state"], self.state)
 
-    def test_higher_round_commit_accepts_matching_locked_target_evidence(self):
+    def test_higher_round_commit_rejects_unverified_caller_claim(self):
         evidence = {
             "valid": True, "height": 1, "new_round": 1,
             "highest_lock": {
@@ -195,15 +195,15 @@ class V2CommitStoreTests(unittest.TestCase):
             },
             "ambiguous": False, "unlocked": False,
         }
-        result = self.store.commit_block_v2(
-            self.block, self.votes("PREVOTE", round_number=1),
-            self.votes("PRECOMMIT", round_number=1),
-            self.validators, self.state, expected_height=1,
-            expected_parent_hash=self.parent, round_number=1,
-            round_change_evidence=evidence,
-        )
-        self.assertTrue(result["committed"])
-        self.assertFalse(result["finalized"])
+        with self.assertRaisesRegex(V2CommitStoreError, "Higher-round commits are disabled"):
+            self.store.commit_block_v2(
+                self.block, self.votes("PREVOTE", round_number=1),
+                self.votes("PRECOMMIT", round_number=1),
+                self.validators, self.state, expected_height=1,
+                expected_parent_hash=self.parent, round_number=1,
+                round_change_evidence=evidence,
+            )
+        self.assertEqual(self.store.get_tip()["height"], 0)
 
 
     def test_recovery_rejects_tampered_block_hash(self):
