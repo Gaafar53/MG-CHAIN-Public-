@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import tempfile
 import unittest
 
 from mg_chain_crypto import NIST256p, SigningKey, util
@@ -13,6 +14,10 @@ from mg_chain_checkpoint_policy_governance_v2 import GOVERNANCE_APPROVAL_DOMAIN_
 from mg_chain_checkpoint_governed_policy_update_v2 import (
     V2GovernedPolicyUpdateError,
     validate_governed_witness_policy_update_v2,
+)
+from mg_chain_checkpoint_governed_policy_sqlite_store_v2 import (
+    V2GovernedPolicyStoreError,
+    V2SQLiteGovernedPolicyStore,
 )
 from mg_chain_checkpoint_governed_policy_history_v2 import (
     V2GovernedPolicyHistoryError,
@@ -270,6 +275,107 @@ class GovernedPolicyHistoryTests(unittest.TestCase):
         wrong_head = dict(values[1], record_hash="0" * 64)
         with self.assertRaisesRegex(V2GovernedPolicyUpdateError, "Existing governed"):
             self._validate_update(values, head=wrong_head)
+
+
+    def _new_sqlite_policy_store(self, directory):
+        return V2SQLiteGovernedPolicyStore(
+            directory + "/governed-policy.db",
+            expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+
+    def _initialize_sqlite_policy_store(self, store):
+        history, head, approvals = self.valid()
+        result = store.initialize(
+            history, self.policy, head, approvals, self.authority_keys,
+            self.governance_keys, self.governance_policy,
+        )
+        self.assertEqual(result["status"], "INITIALIZED")
+        return head
+
+    def test_sqlite_policy_store_initializes_appends_and_reopens(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = self._new_sqlite_policy_store(directory)
+            head = self._initialize_sqlite_policy_store(store)
+            values = self._valid_update_inputs()
+            result = store.append_update(
+                trusted_policy_head=head,
+                candidate_signed_envelope=values[4],
+                proposed_policy=self.policy,
+                candidate_governance_approvals=values[6],
+                trusted_policy_authority_public_keys=self.authority_keys,
+                pinned_governance_public_keys=self.governance_keys,
+                governance_policy=self.governance_policy,
+            )
+            self.assertEqual(result["status"], "APPENDED")
+            self.assertTrue(result["atomic_local_persistence"])
+            self.assertFalse(result["rollback_resistant"])
+
+            reopened = self._new_sqlite_policy_store(directory)
+            state = reopened.read_state()
+            self.assertEqual(state["record_count"], 3)
+            self.assertEqual(state["current_policy"], self.policy)
+            self.assertEqual(state["trusted_policy_head"]["policy_sequence"], 2)
+            verified = self.verify(
+                state["signed_history"], state["trusted_policy_head"],
+                state["governance_approvals_by_sequence"],
+            )
+            self.assertTrue(verified["history_verified"])
+
+    def test_sqlite_policy_store_rejects_invalid_approval_without_partial_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = self._new_sqlite_policy_store(directory)
+            head = self._initialize_sqlite_policy_store(store)
+            values = self._valid_update_inputs()
+            with self.assertRaisesRegex(V2GovernedPolicyStoreError, "rejected before persistence"):
+                store.append_update(
+                    trusted_policy_head=head,
+                    candidate_signed_envelope=values[4],
+                    proposed_policy=self.policy,
+                    candidate_governance_approvals=values[6][:1],
+                    trusted_policy_authority_public_keys=self.authority_keys,
+                    pinned_governance_public_keys=self.governance_keys,
+                    governance_policy=self.governance_policy,
+                )
+            state = store.read_state()
+            self.assertEqual(state["record_count"], 2)
+            self.assertEqual(state["trusted_policy_head"], head)
+
+    def test_sqlite_policy_store_rejects_stale_external_head(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = self._new_sqlite_policy_store(directory)
+            head = self._initialize_sqlite_policy_store(store)
+            values = self._valid_update_inputs()
+            stale = dict(head, record_hash="0" * 64)
+            with self.assertRaisesRegex(V2GovernedPolicyStoreError, "does not match"):
+                store.append_update(
+                    trusted_policy_head=stale,
+                    candidate_signed_envelope=values[4],
+                    proposed_policy=self.policy,
+                    candidate_governance_approvals=values[6],
+                    trusted_policy_authority_public_keys=self.authority_keys,
+                    pinned_governance_public_keys=self.governance_keys,
+                    governance_policy=self.governance_policy,
+                )
+            self.assertEqual(store.read_state()["record_count"], 2)
+
+
+    def test_sqlite_policy_store_initialization_is_idempotent_for_same_verified_head(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = self._new_sqlite_policy_store(directory)
+            history, head, approvals = self.valid()
+            first = store.initialize(
+                history, self.policy, head, approvals, self.authority_keys,
+                self.governance_keys, self.governance_policy,
+            )
+            second = store.initialize(
+                history, self.policy, head, approvals, self.authority_keys,
+                self.governance_keys, self.governance_policy,
+            )
+            self.assertEqual(first["status"], "INITIALIZED")
+            self.assertEqual(second["status"], "ALREADY_INITIALIZED")
+            self.assertEqual(store.read_state()["current_policy"], self.policy)
+
 
 
 if __name__ == "__main__":
