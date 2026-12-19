@@ -51,3 +51,27 @@ This list is a set of review requirements, not a substitute for a formal safety 
 ## Release gate
 
 Keep the current conservative no-unlock behavior. Do not connect round-change reports to public proposal selection, canonical block commit, or finality until the proof format, safe-value rule, atomic state transition, adversarial tests, and independent review are complete.
+
+## 9. Experimental lock-evidence verifier
+
+The repository now includes `mg_chain_round_change_lock_evidence.py`. It composes
+the existing signed round-change certificate verifier with the portable PREVOTE
+lock-proof verifier. For every non-null lock report, the caller must provide
+exactly one matching proof. The proof must match the report's height, round,
+block hash, and parent hash, satisfy the configured PREVOTE quorum, and include
+the reporting validator among its PREVOTE signers. Extra, missing, malformed,
+or mismatched proofs fail closed.
+
+The helper summarizes the highest verified reported lock. If different targets
+appear at the same highest lock round, it returns an ambiguous evidence result
+rather than selecting either target. These checks improve evidence validation,
+but they do not prove that a validator durably persisted the claimed lock,
+because the proof is portable vote evidence rather than an attestation of local
+storage state. They also do not establish the safe-value rule for proposal
+selection.
+
+The helper is intentionally not wired into the round manager or lock store. It
+does not clear or replace a lock, authorize a conflicting PREVOTE/PRECOMMIT,
+select a proposal, commit a block, or establish finality. The protocol remains
+experimental and requires a formal safety proof, durable transition design,
+adversarial testing, and independent review before any unlock integration.
