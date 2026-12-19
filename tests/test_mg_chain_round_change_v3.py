@@ -2,6 +2,7 @@ import unittest
 
 from mg_chain_crypto import NIST256p, SigningKey
 from mg_chain_consensus_votes_v3 import create_vote_v3, validator_id_v3
+from mg_chain_round_change_v3 import DOMAIN
 from mg_chain_round_change_v3 import (
     V3RoundChangeError, create_round_change_v3,
     verify_round_change_certificate_v3,
@@ -9,6 +10,9 @@ from mg_chain_round_change_v3 import (
 
 
 class V3RoundChangeEvidenceTests(unittest.TestCase):
+    def test_domain_separator_is_null_terminated(self):
+        self.assertEqual(DOMAIN, b"MG-CHAIN-ROUND-CHANGE-v3\x00")
+
     def setUp(self):
         self.keys = [SigningKey.from_secret_exponent(i, curve=NIST256p)
                      for i in range(1, 5)]
