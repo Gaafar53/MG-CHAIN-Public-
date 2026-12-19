@@ -1,10 +1,16 @@
 import os
+import shutil
+import threading
 import sqlite3
 import tempfile
 import unittest
 
 from mg_chain_crypto import NIST256p, SigningKey
-from mg_chain_checkpoint_record_v2 import checkpoint_record_hash_v2, parse_checkpoint_record_json_v2
+from mg_chain_checkpoint_record_v2 import (
+    canonical_checkpoint_record_bytes_v2,
+    checkpoint_record_hash_v2,
+    parse_checkpoint_record_json_v2,
+)
 from mg_chain_checkpoint_provider_v2 import advance_checkpoint_v2
 from mg_chain_checkpoint_authenticated_adapter_v2 import (
     V2AuthenticatedCheckpointProviderAdapter,
@@ -114,6 +120,56 @@ class V2SQLiteSignedCheckpointBackendTests(unittest.TestCase):
         skipped = dict(self.next_record(self.bootstrap), height=2)
         with self.assertRaisesRegex(ValueError, "exactly one next block height"):
             self.advance(skipped)
+        self.assertEqual(len(self.adapter.read_history_authenticated()), 1)
+
+    def test_concurrent_compare_and_append_has_one_winner(self):
+        self.advance(self.bootstrap)
+        candidate = self.next_record(self.bootstrap)
+        expected_hash = checkpoint_record_hash_v2(
+            self.bootstrap, expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        candidate_bytes = canonical_checkpoint_record_bytes_v2(
+            candidate, expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        barrier = threading.Barrier(2)
+        outcomes = []
+        lock = threading.Lock()
+
+        def writer():
+            barrier.wait(timeout=5)
+            result = self.backend.compare_and_append_signed(
+                expected_sequence=0,
+                expected_record_hash=expected_hash,
+                next_record_bytes=candidate_bytes,
+            )
+            with lock:
+                outcomes.append(result is not None)
+
+        threads = [threading.Thread(target=writer) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(sorted(outcomes), [False, True])
+        self.assertEqual(len(self.adapter.read_history_authenticated()), 2)
+
+    def test_restoring_old_database_file_restores_old_valid_history(self):
+        self.advance(self.bootstrap)
+        snapshot = os.path.join(self.tempdir.name, "bootstrap-snapshot.sqlite3")
+        shutil.copy2(self.path, snapshot)
+        self.advance(self.next_record(self.bootstrap))
+
+        # This is a deliberate rollback demonstration, not an accepted recovery path.
+        shutil.copy2(snapshot, self.path)
+        self.backend = self.make_backend()
+        self.adapter = self.make_adapter()
+        report = self.backend.verify_local_history()
+        self.assertTrue(report["valid"])
+        self.assertEqual(report["tip_height"], 0)
+        self.assertFalse(report["rollback_resistant"])
         self.assertEqual(len(self.adapter.read_history_authenticated()), 1)
 
     def test_local_history_is_empty_before_bootstrap(self):
