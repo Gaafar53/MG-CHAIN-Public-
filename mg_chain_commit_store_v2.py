@@ -78,6 +78,12 @@ class V2CommitStore:
         parent_state, *, expected_height, expected_parent_hash, round_number,
     ):
         """Revalidate and atomically commit one exact next canonical block."""
+        if type(round_number) is not int or round_number < 0:
+            raise V2CommitStoreError("Round must be a non-negative integer")
+        if round_number != 0:
+            raise V2CommitStoreError(
+                "Higher-round commit requires reviewed v2 round-change lock evidence"
+            )
         try:
             candidate = validate_and_stage_block_v2(
                 block, prevote_votes, validator_public_keys, parent_state,

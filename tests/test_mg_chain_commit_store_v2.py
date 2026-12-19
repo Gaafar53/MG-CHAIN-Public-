@@ -98,6 +98,14 @@ class V2CommitStoreTests(unittest.TestCase):
                 expected_parent_hash=self.parent, round_number=0,
             )
 
+    def test_higher_round_commit_is_blocked_until_lock_evidence_exists(self):
+        with self.assertRaisesRegex(V2CommitStoreError, "Higher-round"):
+            self.store.commit_block_v2(
+                self.block, self.votes("PREVOTE"), self.votes("PRECOMMIT"),
+                self.validators, self.state, expected_height=1,
+                expected_parent_hash=self.parent, round_number=1,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
