@@ -151,6 +151,12 @@ class PeerProtocolTests(unittest.TestCase):
                 ):
                     encode_frame({"nested": {"value": value}})
 
+    def test_frame_rejects_excessively_nested_json(self):
+        payload = b"[" * 1100 + b"0" + b"]" * 1100
+        frame = len(payload).to_bytes(4, "big") + payload
+        with self.assertRaisesRegex(PeerProtocolError, "Invalid peer frame JSON"):
+            decode_frame(frame)
+
     def test_frame_rejects_overflowing_json_exponents(self):
         for number in (b"1e999", b"-1e999"):
             with self.subTest(number=number):
