@@ -104,7 +104,7 @@ class V2MultiWitnessAdvancementTests(unittest.TestCase):
         self.assertEqual(result["write_outcome"], "AMBIGUOUS")
         self.assertEqual(result["writes_attempted"], 1)
         self.assertEqual(first.raw, self.next_raw)
-        self.assertIsNone(second.raw)
+        self.assertEqual(second.raw, self.bootstrap_raw)
         self.assertFalse(result["append_confirmed_by_all"])
 
     def test_preflight_disagreement_prevents_all_writes(self):
