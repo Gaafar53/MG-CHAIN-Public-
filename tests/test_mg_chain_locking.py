@@ -57,15 +57,17 @@ class LockStateStoreTests(unittest.TestCase):
                 self.proof(self.b, 2), height=1, round_number=2,
                 block_hash=self.b, parent_hash=self.parent)
 
-    def test_higher_round_quorum_allows_only_exact_proven_target(self):
+    def test_higher_round_conflicting_target_is_rejected_fail_closed(self):
         self.store.apply_prevote_quorum(
             self.proof(self.a, 0), height=1, round_number=0,
             block_hash=self.a, parent_hash=self.parent)
-        state = self.store.apply_prevote_quorum(
-            self.proof(self.b, 1), height=1, round_number=1,
-            block_hash=self.b, parent_hash=self.parent)
-        self.assertEqual(state["block_hash"], self.b)
-        self.assertEqual(state["round"], 1)
+        with self.assertRaisesRegex(LockStateError, "reviewed safe round-change"):
+            self.store.apply_prevote_quorum(
+                self.proof(self.b, 1), height=1, round_number=1,
+                block_hash=self.b, parent_hash=self.parent)
+        state = self.store.get_lock(1)
+        self.assertEqual(state["block_hash"], self.a)
+        self.assertEqual(state["round"], 0)
 
     def test_wrong_parent_and_stale_proof_rejected(self):
         self.store.apply_prevote_quorum(
