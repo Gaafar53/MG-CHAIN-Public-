@@ -66,3 +66,23 @@ The v2 pipeline and certificate verifier are evidence-only. They do not provide 
 ## Non-goals of this document
 
 This review does not implement unlock, PRECOMMIT signing, block commit, finality, peer networking, public ingress, token listing, or mainnet activation. The current conservative refusal behavior must remain in place until all release gates are satisfied.
+
+
+## Implementation update — isolated v2 lock-proof verifier
+
+The repository now contains `mg_chain_lock_proofs_v2.py` and
+`tests/test_mg_chain_lock_proofs_v2.py`. The new verifier validates the v2
+PREVOTE signature schema using `verify_v2_vote`, binds the proof target to
+height/round/block/parent, rejects duplicate or unknown signers, and requires
+the configured `2f + 1` quorum for an `N = 3f + 1` validator map. It also
+rejects legacy-shaped votes and PRECOMMIT messages when a PREVOTE lock proof is
+required.
+
+This closes only the isolated proof-format implementation portion of F1. It
+does **not** adapt the legacy round-change certificate path, prove durable
+local lock persistence, select a safe value, authorize an unlock, or connect
+PRECOMMIT to round-change evidence. The new module remains standalone until a
+separately reviewed v2 round-change message/certificate format is specified.
+
+The Python workflow for the new test commit was queued at the time of this
+update; no passing result is claimed until GitHub Actions completes.
