@@ -1,40 +1,49 @@
 # V2 Commit-Store Recovery — Trust Boundary
 
-**Status: local integrity checks implemented; trusted recovery is not complete.**
+**Status: local commit storage and read-only trusted-recovery verification are implemented; operational integration and validator-set transitions remain incomplete.**
 
-The SQLite commit store currently checks local database consistency:
-- stored block envelopes and their hashes;
+## Recovery levels
+
+The V2 components expose two distinct verification levels.
+
+### Local structural recovery
+
+V2CommitStore.verify_recovery() checks:
+- stored V2 block envelopes and their hashes;
 - sequential heights and parent links between stored rows;
 - deterministic state validation and state-root equality;
-- equality between the last stored block and the local tip row.
+- equality of the last stored block and the local tip row.
 
-These checks detect accidental corruption and several classes of inconsistent database edits. They do not establish that the database was originally populated from an authorized genesis configuration or from a trusted validator quorum.
+get_tip() invokes this structural check. It does not authenticate the database against an authorized genesis configuration or verify the stored vote signatures. Treat it as local database consistency checking only.
 
-## Explicit trust inputs still required
+### Trusted cryptographic recovery
 
-A future trusted-recovery API must require, rather than infer:
+verify_trusted_recovery_v2 is a read-only verifier that requires:
+1. a valid genesis manifest and its expected hash pinned outside the SQLite database;
+2. a trusted validator public-key map that exactly matches the validator keys committed in that manifest.
 
-1. A genesis manifest and a genesis-manifest hash pinned out-of-band by the network operator. The manifest hash must be recomputed with `genesis_manifest_hash`; the first committed block's parent reference and initial state must be checked against this pinned configuration.
-2. A validator-set configuration with an explicit epoch and canonical digest, supplied from a trusted configuration source. A key map stored only inside the same database is not a trust anchor.
-3. Re-verification of each stored PREVOTE and PRECOMMIT certificate against that trusted validator set, including exact network, chain, protocol, height, round, phase, block hash, parent hash, distinct signer membership, and quorum.
-4. Deterministic replay of each block from the trusted genesis state, comparing every resulting state and state root with the stored record.
-5. A reviewed rule for validator-set transitions and historical epochs before any block signed under a changed set can be accepted.
+It then checks the local store structure, verifies each stored PREVOTE and PRECOMMIT quorum against those trusted keys, re-verifies persisted signed round-change evidence for non-zero rounds, re-executes every block from the manifest-derived genesis state, and compares every recovered state and state root with the stored records.
 
-## Why the current API is not enough
+This verifier does not modify the store, activate V2, connect to node startup, or establish production finality. It currently supports only the single validator set committed in the genesis manifest. Validator-set epoch transitions and historical validator-key schedules are not supported.
 
-`verify_recovery()` has no trusted genesis manifest or validator-key argument. It therefore cannot authenticate the first block's parent against an operator-pinned genesis or re-check the stored vote signatures. `get_tip()` calls this local consistency check, not full cryptographic recovery.
+## Remaining trust and integration gaps
 
-Do not describe the result as trusted chain recovery, public consensus, or finality. Do not add a default genesis hash, generate a trust anchor from the database being checked, or silently trust the validator keys stored alongside the certificates.
+- The pinned genesis manifest/hash and trusted validator keys must be supplied by an operator-controlled source independent of the database. The code cannot establish that an operator's chosen trust anchor is socially or organizationally authoritative.
+- The trusted recovery API is not yet a mandatory startup gate; callers can still use the lower-level local get_tip() structural check.
+- Validator-set transitions require an authenticated epoch history, canonical set digests, transition evidence, and historical signature verification. The current trusted verifier rejects a trusted-key map that differs from the genesis set.
+- The V2 commit store is separate from V1 storage and is not connected to V1 block processing, peer synchronization, or an activated protocol-version schedule.
+- Local SQLite commit and cryptographic recovery are not evidence that validators are independently operated or that a distributed network is live.
+- V2 commit results continue to report finalized: false; do not describe them as production finality.
 
-## Safe next implementation boundary
+## Required work before operational integration
 
-Add a separately versioned recovery API whose required arguments include the pinned genesis hash/manifest and trusted validator-set history. It should fail closed when any required trust input is absent. Before connecting it to startup or canonical tip access, specify the configuration format and add tests for:
-- wrong or changed pinned genesis;
-- first-block parent/state not matching genesis;
-- unknown or changed validator-set epoch/digest;
-- invalid, duplicate, missing, or insufficient historical signatures;
-- replayed or altered block/state records;
-- validator-set transition boundaries;
-- restart with a valid database and with each corrupted fixture.
+Before making trusted recovery a startup gate or connecting the V2 tip to any node runtime:
 
-Until that API is implemented and independently reviewed, the existing store remains a local durable commit prototype, not a production recovery mechanism.
+- define an operator configuration format and secure distribution/pinning procedure for genesis and validator history;
+- make the trusted verifier the only supported route to a trusted V2 tip, with fail-closed behavior if trust inputs are absent;
+- specify validator-set epoch transitions and historical key retention/verification;
+- add restart and multi-height recovery tests, including a tampered first parent, altered state, wrong genesis, invalid/duplicate/missing signatures, and epoch-boundary fixtures;
+- specify rollback behavior and prove it does not silently select an alternate chain;
+- obtain independent protocol/security review before any public-network activation.
+
+Until these requirements are satisfied, the V2 store remains an isolated local commit/recovery prototype, not a production chain or public consensus network.
