@@ -10,7 +10,7 @@ from mg_chain_checkpoint_witness_policy_history_v2 import (
     witness_policy_history_record_hash_v2,
 )
 from mg_chain_checkpoint_policy_governance_v2 import GOVERNANCE_APPROVAL_DOMAIN_V2
-from mg_chain_checkpoint_governed_policy_history_v2 import (
+from mg_chain_checkpoint_governed_policy_update_v2 import (\n    V2GovernedPolicyUpdateError,\n    validate_governed_witness_policy_update_v2,\n)\nfrom mg_chain_checkpoint_governed_policy_history_v2 import (
     V2GovernedPolicyHistoryError,
     verify_governed_witness_policy_history_v2,
 )
