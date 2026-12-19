@@ -266,7 +266,7 @@ class PeerAsyncFrameTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_read_frame_rejects_truncated_header(self):
         reader = asyncio.StreamReader()
-        reader.feed_data(b"\\x00\\x00")
+        reader.feed_data(bytes((0, 0)))
         reader.feed_eof()
 
         with self.assertRaisesRegex(PeerProtocolError, "Truncated"):
