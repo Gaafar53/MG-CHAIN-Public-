@@ -5,6 +5,7 @@ PRECOMMIT, commit, or finality path is provided. This deliberately sacrifices
 liveness until a separately reviewed higher-round proof protocol exists.
 """
 import base64
+from contextlib import closing
 import hashlib
 import json
 import re
@@ -112,7 +113,7 @@ class V2PrevoteJournal:
         self.validator_public_keys = normalized
         self.path = str(Path(path))
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""
@@ -149,7 +150,7 @@ class V2PrevoteJournal:
     def get_lock(self, height):
         if type(height) is not int or height < 1:
             raise V2VoteError("Height must be a positive integer")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             row = db.execute(
                 "SELECT round,block_hash,parent_hash,proof_json "
                 "FROM v2_height_locks WHERE height=?", (height,),
