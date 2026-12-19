@@ -54,7 +54,7 @@ class V1SnapshotInspectorTests(unittest.TestCase):
         snapshot, anchor = snapshot_fixture()
         snapshot["state"]["accounts"]["mg1-alice"]["balance"] = 10**18
         snapshot["state"]["total_supply"] = 10**18 + 25
-        snapshot["state_root"] = state_root(snapshot["state"]) if False else snapshot["state_root"]
+        snapshot["state_root"] = state_root(snapshot["state"])
         with self.assertRaises(V1SnapshotInspectionError):
             inspect_v1_snapshot(snapshot, anchor)
 
