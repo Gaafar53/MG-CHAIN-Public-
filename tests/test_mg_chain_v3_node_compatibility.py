@@ -116,5 +116,60 @@ class V3IndependentJournalCompatibilityTests(unittest.TestCase):
                         self.appended["history_head_hash"])
 
 
+    def test_two_sequential_transitions_replay_with_height_boundaries(self):
+        first_head = self.journal_a.verify_history(**self.trust)["history_head_hash"]
+        newer_keys = [SigningKey.from_secret_exponent(i + 140, curve=NIST256p)
+                      for i in range(1, 5)]
+        newer = self.key_map(newer_keys)
+        proposal2 = build_validator_set_transition_v3(
+            self.new, newer, current_epoch=8, activation_height=150)
+        signatures2 = [
+            sign_validator_set_transition_v3(key, proposal2, self.new)
+            for key in self.new_keys[:3]
+        ]
+        appended_a = self.journal_a.append_transition(
+            proposal2, signatures2, **self.trust,
+            expected_history_head_hash=first_head)
+        appended_b = self.journal_b.append_transition(
+            proposal2, signatures2, **self.trust,
+            expected_history_head_hash=first_head)
+        self.assertEqual(appended_a["history_head_hash"],
+                         appended_b["history_head_hash"])
+
+        final_head = appended_a["history_head_hash"]
+        votes = [create_vote_v3(
+            key, newer, validator_set_epoch=9, height=150,
+            round_number=3, phase="PRECOMMIT",
+            block_hash="e" * 64, parent_hash="f" * 64,
+        ) for key in newer_keys[:3]]
+
+        results = [
+            verify_v3_phase_certificate_for_height(
+                journal, votes, height=150, phase="PRECOMMIT",
+                round_number=3, block_hash="e" * 64, parent_hash="f" * 64,
+                **self.trust, expected_history_head_hash=final_head,
+            )
+            for journal in (self.journal_a, self.journal_b)
+        ]
+        for result in results:
+            projection = result["validator_set_projection"]
+            self.assertEqual(projection["validator_set_epoch"], 9)
+            self.assertEqual(projection["validator_set_hash"],
+                             validator_set_hash_v3(9, newer))
+            self.assertEqual(projection["applied_transition_count"], 2)
+            self.assertFalse(result["activated"])
+            self.assertFalse(result["committed"])
+        self.assertEqual(results[0]["certificate"], results[1]["certificate"])
+
+        # The earlier set remains the height projection immediately before
+        # the second activation boundary.
+        from mg_chain_validator_transition_recovery_v3 import project_validator_set_for_height
+        before = project_validator_set_for_height(
+            self.journal_a, height=149, **self.trust,
+            expected_history_head_hash=final_head)
+        self.assertEqual(before["validator_set_epoch"], 8)
+        self.assertEqual(before["applied_transition_count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
