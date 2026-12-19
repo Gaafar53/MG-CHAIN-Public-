@@ -10,6 +10,10 @@ from mg_chain_checkpoint_witness_policy_history_v2 import (
     witness_policy_history_record_hash_v2,
 )
 from mg_chain_checkpoint_policy_governance_v2 import GOVERNANCE_APPROVAL_DOMAIN_V2
+from mg_chain_checkpoint_governed_policy_update_v2 import (
+    V2GovernedPolicyUpdateError,
+    validate_governed_witness_policy_update_v2,
+)
 from mg_chain_checkpoint_governed_policy_history_v2 import (
     V2GovernedPolicyHistoryError,
     verify_governed_witness_policy_history_v2,
@@ -188,6 +192,84 @@ class GovernedPolicyHistoryTests(unittest.TestCase):
         result = self.verify([first], head, {})
         self.assertTrue(result["governance_approvals_verified"])
         self.assertEqual(result["governance_approval_results"], [])
+
+
+    def _valid_update_inputs(self):
+        history, previous_head, prior_approvals = self.valid()
+        candidate_record = self.record(2, previous_head["record_hash"], 6)
+        candidate, candidate_hash = self.envelope(candidate_record)
+        candidate_approvals = [
+            self.approval(0, candidate_record),
+            self.approval(2, candidate_record),
+        ]
+        return (
+            history, previous_head, prior_approvals, candidate_record,
+            candidate, candidate_hash, candidate_approvals,
+        )
+
+    def _validate_update(self, values, *, policy=None, head=None, candidate=None,
+                         approvals=None, prior_approvals=None):
+        (history, previous_head, prior, candidate_record,
+         candidate_envelope, candidate_hash, candidate_approvals) = values
+        return validate_governed_witness_policy_update_v2(
+            history,
+            previous_head if head is None else head,
+            self.policy,
+            candidate_envelope if candidate is None else candidate,
+            self.policy if policy is None else policy,
+            prior if prior_approvals is None else prior_approvals,
+            candidate_approvals if approvals is None else approvals,
+            self.authority_keys,
+            self.governance_keys,
+            self.governance_policy,
+            expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+
+    def test_update_gate_accepts_exact_successor_with_threshold(self):
+        values = self._valid_update_inputs()
+        result = self._validate_update(values)
+        self.assertTrue(result["update_authorized_for_persistence"])
+        self.assertTrue(result["governance_approvals_verified"])
+        self.assertEqual(result["policy_sequence"], 2)
+        self.assertTrue(result["persistence_required"])
+        self.assertTrue(result["atomic_persistence_required"])
+        self.assertFalse(result["activation_performed"])
+        self.assertFalse(result["rollback_resistant"])
+        self.assertFalse(result["finalized"])
+
+    def test_update_gate_rejects_missing_threshold_approval(self):
+        values = self._valid_update_inputs()
+        with self.assertRaisesRegex(V2GovernedPolicyUpdateError, "verification"):
+            self._validate_update(values, approvals=values[-1][:1])
+
+    def test_update_gate_rejects_candidate_that_skips_sequence(self):
+        values = list(self._valid_update_inputs())
+        record = self.record(3, values[1]["record_hash"], 6)
+        candidate, _ = self.envelope(record)
+        values[4] = candidate
+        with self.assertRaisesRegex(V2GovernedPolicyUpdateError, "next policy sequence"):
+            self._validate_update(tuple(values))
+
+    def test_update_gate_rejects_wrong_predecessor(self):
+        values = list(self._valid_update_inputs())
+        record = self.record(2, "f" * 64, 6)
+        candidate, _ = self.envelope(record)
+        values[4] = candidate
+        with self.assertRaisesRegex(V2GovernedPolicyUpdateError, "does not extend"):
+            self._validate_update(tuple(values))
+
+    def test_update_gate_rejects_proposed_policy_hash_mismatch(self):
+        values = self._valid_update_inputs()
+        wrong_policy = {"schema_version": 1, "keys": self.policy["keys"][:-1]}
+        with self.assertRaisesRegex(V2GovernedPolicyUpdateError, "verification"):
+            self._validate_update(values, policy=wrong_policy)
+
+    def test_update_gate_rejects_untrusted_previous_head(self):
+        values = self._valid_update_inputs()
+        wrong_head = dict(values[1], record_hash="0" * 64)
+        with self.assertRaisesRegex(V2GovernedPolicyUpdateError, "Existing governed"):
+            self._validate_update(values, head=wrong_head)
 
 
 if __name__ == "__main__":
