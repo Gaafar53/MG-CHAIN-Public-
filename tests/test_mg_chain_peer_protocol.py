@@ -85,6 +85,24 @@ class PeerProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(PeerProtocolError, "Invalid client"):
             verify_auth(hello, challenge, bad, self.clients, self.guard)
 
+    def test_invalid_auth_does_not_consume_client_nonce(self):
+        hello = create_hello(self.client, client_nonce="0c" * 32)
+        challenge = create_challenge(
+            hello, self.server, server_nonce="0d" * 32)
+        auth = create_auth(self.client, hello, challenge)
+        invalid_auth = dict(auth, signature="AAAA")
+
+        with self.assertRaisesRegex(PeerProtocolError, "Invalid client"):
+            verify_auth(
+                hello, challenge, invalid_auth, self.clients, self.guard)
+
+        # A failed signature check must not burn the nonce: the valid proof
+        # for the same handshake transcript must still be accepted.
+        result = verify_auth(
+            hello, challenge, auth, self.clients, self.guard)
+        self.assertTrue(result["authenticated"])
+        self.assertEqual(result["peer_id"], self.client_id)
+
     def test_frame_round_trip_and_size_limits(self):
         message = {"type": "PING", "height": 12}
         self.assertEqual(decode_frame(encode_frame(message)), message)
