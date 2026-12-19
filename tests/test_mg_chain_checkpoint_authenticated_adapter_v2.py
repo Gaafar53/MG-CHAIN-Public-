@@ -32,6 +32,7 @@ class SignedEnvelopeBackend:
         self.force_conflict = False
         self.fail_read = False
         self.raise_after_append = False
+        self.history_override = None
 
     @staticmethod
     def canonical(value):
@@ -53,6 +54,13 @@ class SignedEnvelopeBackend:
         return self.canonical(dict(
             body, signature=base64.b64encode(signature).decode("ascii")
         ))
+
+    def read_history_signed(self):
+        if self.fail_read:
+            raise OSError('simulated history outage')
+        if self.history_override is not None:
+            return list(self.history_override)
+        return [] if self.current is None else [self.current]
 
     def read_current_signed(self):
         if self.fail_read:
@@ -135,6 +143,54 @@ class V2AuthenticatedCheckpointAdapterTests(unittest.TestCase):
                 expected_genesis_hash=self.genesis_hash,
             ),
         }
+
+    def test_history_returns_verified_full_sequence(self):
+        first = self.backend.sign_record(self.bootstrap)
+        second_record = self.next_record()
+        second = self.backend.sign_record(second_record)
+        self.backend.history_override = [first, second]
+        self.backend.current = second
+        history = self.adapter.read_history_authenticated()
+        self.assertEqual(len(history), 2)
+        self.assertEqual(
+            parse_checkpoint_record_json_v2(
+                history[1], expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            ),
+            second_record,
+        )
+
+    def test_history_rejects_sequence_gap(self):
+        first = self.backend.sign_record(self.bootstrap)
+        skipped = dict(self.next_record(), sequence=2)
+        self.backend.history_override = [first, self.backend.sign_record(skipped)]
+        self.backend.current = self.backend.history_override[-1]
+        with self.assertRaisesRegex(
+            V2CheckpointProviderError, "sequence gap or reordering"
+        ):
+            self.adapter.read_history_authenticated()
+
+    def test_history_rejects_broken_predecessor_link(self):
+        first = self.backend.sign_record(self.bootstrap)
+        broken = dict(self.next_record(), previous_record_hash="d" * 64)
+        self.backend.history_override = [first, self.backend.sign_record(broken)]
+        self.backend.current = self.backend.history_override[-1]
+        with self.assertRaisesRegex(
+            V2CheckpointProviderError, "broken predecessor link"
+        ):
+            self.adapter.read_history_authenticated()
+
+    def test_history_rejects_stale_snapshot(self):
+        first = self.backend.sign_record(self.bootstrap)
+        self.backend.history_override = [first]
+        self.backend.current = self.backend.sign_record(self.next_record())
+        with self.assertRaisesRegex(V2CheckpointProviderError, "stale"):
+            self.adapter.read_history_authenticated()
+
+    def test_history_backend_outage_fails_closed(self):
+        self.backend.fail_read = True
+        with self.assertRaisesRegex(V2CheckpointProviderError, "history read failed"):
+            self.adapter.read_history_authenticated()
 
     def test_empty_backend_returns_none(self):
         self.assertIsNone(self.adapter.read_current_authenticated())
