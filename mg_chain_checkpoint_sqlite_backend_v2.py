@@ -44,6 +44,8 @@ class V2SQLiteSignedCheckpointBackend:
         if signing_key is None:
             raise V2CheckpointProviderError("Caller-supplied signing key is required")
         self.database_path = str(database_path)
+        if self.database_path == ":memory:":
+            raise ValueError("A file-backed SQLite path is required for this multi-connection backend")
         self._signer = signing_key
         self._public_der = signing_key.get_verifying_key().to_der()
         self._key_id = hashlib.sha256(self._public_der).hexdigest()
