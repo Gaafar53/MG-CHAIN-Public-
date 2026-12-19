@@ -10,9 +10,11 @@ quorum-signed transition evidence to both copies and checks that each copy:
 - accepts the same PRECOMMIT certificate for the same height and target; and
 - returns matching certificate and projection metadata.
 
-Negative cases cover a journal missing the transition and a tampered journal
-copy. Both must fail closed when checked against the externally pinned history
-head.
+Additional cases replay two sequential transitions across both journals, check
+both activation boundaries, reopen the database objects to verify durable
+history-head agreement, and reject malformed stored JSON shapes with a bounded
+domain error. Negative cases also cover a missing transition and a tampered
+journal copy; both fail closed against the externally pinned history head.
 
 ## Scope and limitations
 
