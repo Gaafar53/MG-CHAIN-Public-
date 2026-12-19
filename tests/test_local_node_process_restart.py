@@ -1,7 +1,7 @@
 """Exercise the local node process lifecycle across a graceful restart."""
 import json
-import os
-import selectors
+import queue
+import threading
 import signal
 import subprocess
 import sys
@@ -29,19 +29,28 @@ class LocalNodeProcessRestartTests(unittest.TestCase):
             text=True,
             bufsize=1,
         )
-        selector = selectors.DefaultSelector()
-        selector.register(process.stdout, selectors.EVENT_READ)
+        lines = queue.Queue()
+        def read_output():
+            try:
+                for line in process.stdout:
+                    lines.put(line)
+            finally:
+                lines.put(None)
+
+        reader_thread = threading.Thread(target=read_output, daemon=True)
+        reader_thread.start()
         output = []
         port = None
         try:
             while port is None:
-                if not selector.select(timeout=10):
+                try:
+                    line = lines.get(timeout=10)
+                except queue.Empty:
                     raise AssertionError(
                         "Local node did not announce its loopback address; "
                         f"output={''.join(output)!r}, exit={process.poll()!r}"
                     )
-                line = process.stdout.readline()
-                if not line:
+                if line is None:
                     raise AssertionError(
                         f"Local node exited before startup: {''.join(output)!r}"
                     )
@@ -51,8 +60,6 @@ class LocalNodeProcessRestartTests(unittest.TestCase):
         except Exception:
             self._stop_node(process)
             raise
-        finally:
-            selector.close()
         return process, port, "".join(output)
 
     @staticmethod
