@@ -1,0 +1,214 @@
+import base64
+import hashlib
+import json
+import unittest
+
+from mg_chain_crypto import NIST256p, SigningKey, util
+from mg_chain_checkpoint_auth_v2 import ENVELOPE_DOMAIN_V2
+from mg_chain_checkpoint_record_v2 import (
+    canonical_checkpoint_record_bytes_v2,
+    checkpoint_record_hash_v2,
+    parse_checkpoint_record_json_v2,
+)
+from mg_chain_checkpoint_authenticated_adapter_v2 import (
+    V2AuthenticatedCheckpointProviderAdapter,
+)
+from mg_chain_checkpoint_provider_v2 import (
+    V2CheckpointProviderError,
+    advance_checkpoint_v2,
+)
+
+
+class SignedEnvelopeBackend:
+    """Test backend only; no durable history or rollback resistance."""
+
+    def __init__(self, signer, key_id, chain_id, genesis_hash):
+        self.signer = signer
+        self.key_id = key_id
+        self.chain_id = chain_id
+        self.genesis_hash = genesis_hash
+        self.current = None
+        self.force_mismatch = False
+        self.force_conflict = False
+
+    @staticmethod
+    def canonical(value):
+        return json.dumps(
+            value, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=True, allow_nan=False,
+        ).encode("ascii")
+
+    def sign_record(self, record):
+        body = {
+            "envelope_version": 1,
+            "key_id": self.key_id,
+            "record": record,
+        }
+        signature = self.signer.sign(
+            ENVELOPE_DOMAIN_V2 + self.canonical(body),
+            hashfunc=hashlib.sha256, sigencode=util.sigencode_der,
+        )
+        return self.canonical(dict(
+            body, signature=base64.b64encode(signature).decode("ascii")
+        ))
+
+    def read_current_signed(self):
+        return self.current
+
+    def compare_and_append_signed(
+        self, *, expected_sequence, expected_record_hash, next_record_bytes,
+    ):
+        if self.force_conflict:
+            return None
+        proposed = parse_checkpoint_record_json_v2(
+            next_record_bytes, expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        if self.current is None:
+            matches = expected_sequence is None and expected_record_hash is None
+        else:
+            from mg_chain_checkpoint_auth_v2 import verify_checkpoint_envelope_v2
+            current = verify_checkpoint_envelope_v2(
+                self.current, {self.key_id: self.signer.get_verifying_key().to_der()},
+                expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            )["record"]
+            matches = (
+                expected_sequence == current["sequence"]
+                and expected_record_hash == checkpoint_record_hash_v2(
+                    current, expected_chain_id=self.chain_id,
+                    expected_genesis_hash=self.genesis_hash,
+                )
+            )
+        if not matches:
+            return None
+        signed_record = dict(proposed)
+        if self.force_mismatch:
+            signed_record["height"] += 1
+            signed_record["block_hash"] = "f" * 64
+        envelope = self.sign_record(signed_record)
+        self.current = envelope
+        return envelope
+
+
+class V2AuthenticatedCheckpointAdapterTests(unittest.TestCase):
+    def setUp(self):
+        self.chain_id = 7737005
+        self.genesis_hash = "a" * 64
+        self.signer = SigningKey.from_secret_exponent(23, curve=NIST256p)
+        self.public_der = self.signer.get_verifying_key().to_der()
+        self.key_id = hashlib.sha256(self.public_der).hexdigest()
+        self.backend = SignedEnvelopeBackend(
+            self.signer, self.key_id, self.chain_id, self.genesis_hash,
+        )
+        self.adapter = V2AuthenticatedCheckpointProviderAdapter(
+            self.backend, {self.key_id: self.public_der},
+            expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        self.bootstrap = {
+            "schema_version": 1,
+            "chain_id": self.chain_id,
+            "genesis_hash": self.genesis_hash,
+            "height": 0,
+            "block_hash": None,
+            "sequence": 0,
+            "previous_record_hash": None,
+        }
+
+    def next_record(self):
+        return {
+            "schema_version": 1,
+            "chain_id": self.chain_id,
+            "genesis_hash": self.genesis_hash,
+            "height": 1,
+            "block_hash": "b" * 64,
+            "sequence": 1,
+            "previous_record_hash": checkpoint_record_hash_v2(
+                self.bootstrap, expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            ),
+        }
+
+    def test_empty_backend_returns_none(self):
+        self.assertIsNone(self.adapter.read_current_authenticated())
+
+    def test_read_returns_only_verified_canonical_record(self):
+        self.backend.current = self.backend.sign_record(self.bootstrap)
+        raw = self.adapter.read_current_authenticated()
+        self.assertEqual(
+            parse_checkpoint_record_json_v2(
+                raw, expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            ),
+            self.bootstrap,
+        )
+
+    def test_read_rejects_tampered_signature(self):
+        envelope = json.loads(self.backend.sign_record(self.bootstrap))
+        envelope["record"]["height"] = 1
+        self.backend.current = self.backend.canonical(envelope)
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            self.adapter.read_current_authenticated()
+
+    def test_read_rejects_unknown_signer(self):
+        other = SigningKey.from_secret_exponent(24, curve=NIST256p)
+        other_id = hashlib.sha256(other.get_verifying_key().to_der()).hexdigest()
+        other_backend = SignedEnvelopeBackend(
+            other, other_id, self.chain_id, self.genesis_hash,
+        )
+        other_backend.current = other_backend.sign_record(self.bootstrap)
+        self.backend.current = other_backend.current
+        with self.assertRaisesRegex(ValueError, "not in the pinned"):
+            self.adapter.read_current_authenticated()
+
+    def test_advance_writes_and_reverifies_signed_envelope(self):
+        result = advance_checkpoint_v2(
+            self.adapter, self.bootstrap,
+            expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        self.assertTrue(result["provider_append_confirmed"])
+        self.assertEqual(
+            parse_checkpoint_record_json_v2(
+                self.adapter.read_current_authenticated(),
+                expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            ),
+            self.bootstrap,
+        )
+
+    def test_successor_advance_is_authenticated(self):
+        self.backend.current = self.backend.sign_record(self.bootstrap)
+        result = advance_checkpoint_v2(
+            self.adapter, self.next_record(),
+            expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        self.assertEqual(result["height"], 1)
+        self.assertEqual(result["sequence"], 1)
+
+    def test_cas_conflict_is_reported_without_retry(self):
+        self.backend.force_conflict = True
+        from mg_chain_checkpoint_provider_v2 import V2CheckpointConflict
+        with self.assertRaises(V2CheckpointConflict):
+            advance_checkpoint_v2(
+                self.adapter, self.bootstrap,
+                expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            )
+
+    def test_backend_must_sign_exact_proposed_record(self):
+        self.backend.force_mismatch = True
+        with self.assertRaisesRegex(
+            V2CheckpointProviderError, "different from the proposed"
+        ):
+            advance_checkpoint_v2(
+                self.adapter, self.bootstrap,
+                expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
