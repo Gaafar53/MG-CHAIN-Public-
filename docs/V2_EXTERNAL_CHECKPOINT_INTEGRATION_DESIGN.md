@@ -109,3 +109,17 @@ Do not connect checkpoint handling to node startup or describe anti-rollback as 
 ## Scope boundary
 
 This change adds a provider-independent record validator, provider protocol/orchestration, signed-envelope verification, a verifying adapter, and contract tests. It adds no concrete provider, provider private key, credentials, network service, startup gate, automatic checkpoint writes, consensus behavior, canonical commit, anti-rollback guarantee, or production finality. MG-CHAIN remains an experimental local prototype.
+
+
+## Authenticated history backend conformance cases
+
+A concrete backend implementing `read_history_signed()` must pass the adapter contract suite in addition to its own durability and concurrency tests:
+
+- Capability is mandatory; absence of the history method fails closed.
+- The response must be an ordered list/tuple of signed envelopes, not an arbitrary mapping or scalar.
+- Every envelope must authenticate under the independently pinned provider key set.
+- The history must begin with the unique bootstrap record and contain contiguous sequence/height progression with valid predecessor hashes.
+- A fresh signed current-tip read must equal the final history entry; an empty history must agree with an uninitialized provider.
+- A backend outage, invalid signature, missing tip, unexpected initialized tip, or inconsistent snapshot must fail closed.
+
+These are interface conformance checks only. A malicious backend could still return a self-consistent truncated history with a matching old signed tip. Preventing that requires an independently protected monotonic anchor, append-only retention proof, and independent audit evidence outside the provider's rollback domain.
