@@ -151,6 +151,14 @@ class PeerProtocolTests(unittest.TestCase):
                 ):
                     encode_frame({"nested": {"value": value}})
 
+    def test_frame_rejects_overflowing_json_exponents(self):
+        for number in (b"1e999", b"-1e999"):
+            with self.subTest(number=number):
+                payload = b'{"value":' + number + b'}'
+                frame = len(payload).to_bytes(4, "big") + payload
+                with self.assertRaisesRegex(PeerProtocolError, "Non-finite"):
+                    decode_frame(frame)
+
     def test_frame_rejects_non_finite_json_numbers(self):
         payload = b'{"value":NaN}'
         frame = len(payload).to_bytes(4, "big") + payload
