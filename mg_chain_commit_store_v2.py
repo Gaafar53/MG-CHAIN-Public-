@@ -4,8 +4,8 @@ A commit is accepted only after independent revalidation of the v2 staged
 candidate and a matching PRECOMMIT quorum. The SQLite transaction atomically
 writes the block, resulting state, certificates, and canonical tip. This is a
 local durability primitive, not a complete distributed consensus state machine:
-higher-round commits remain disabled until signed round-change evidence is
-persisted and independently reverified during trusted recovery.
+higher-round commits require signed round-change evidence to be persisted and
+independently reverified during trusted recovery.
 """
 import json
 import sqlite3
@@ -105,7 +105,7 @@ class V2CommitStore:
             verified_round_change = None
         else:
             if set(round_change_evidence) != {"messages", "lock_proofs_by_validator"}:
-                raise V2CommitStoreError("Complete signed round-change evidence is required")
+                raise V2CommitStoreError("Higher-round commits require complete signed round-change evidence")
             try:
                 verified_round_change = verify_v2_round_change_certificate(
                     round_change_evidence["messages"], validator_public_keys,
