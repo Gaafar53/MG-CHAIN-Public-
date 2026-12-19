@@ -174,5 +174,24 @@ class PeerProtocolTests(unittest.TestCase):
         self.assertTrue(reopened.consume(other_peer_id, nonce, now=3001))
 
 
+    def test_replay_guard_rejects_non_durable_memory_database(self):
+        with self.assertRaisesRegex(
+            PeerProtocolError, "durable replay database path"
+        ):
+            ReplayGuard(":memory:")
+
+    def test_replay_guard_rejects_invalid_ttl_configuration(self):
+        invalid_values = (None, "3600", 59, 0, -1, True, 60.0)
+        for ttl in invalid_values:
+            with self.subTest(ttl=ttl):
+                with self.assertRaisesRegex(
+                    PeerProtocolError, "integer >= 60"
+                ):
+                    ReplayGuard(
+                        str(Path(self.tmp.name) / "invalid-ttl.sqlite"),
+                        ttl_seconds=ttl,
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()
