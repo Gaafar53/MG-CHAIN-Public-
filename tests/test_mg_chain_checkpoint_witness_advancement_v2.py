@@ -88,7 +88,7 @@ class V2MultiWitnessAdvancementTests(unittest.TestCase):
         )
 
     def test_all_witnesses_advance_and_confirm(self):
-        witnesses = [FakeWitness(), FakeWitness()]
+        witnesses = [FakeWitness(self.bootstrap_raw), FakeWitness(self.bootstrap_raw)]
         result = self.advance(witnesses, current=self.bootstrap_raw)
         self.assertEqual(result["status"], "COMPLETE")
         self.assertTrue(result["append_confirmed_by_all"])
@@ -97,8 +97,8 @@ class V2MultiWitnessAdvancementTests(unittest.TestCase):
         self.assertFalse(result["independent_rollback_resistance_established"])
 
     def test_partial_write_is_reported_without_rollback(self):
-        first = FakeWitness(behavior="persist_then_raise")
-        second = FakeWitness()
+        first = FakeWitness(self.bootstrap_raw, behavior="persist_then_raise")
+        second = FakeWitness(self.bootstrap_raw)
         result = self.advance([first, second], current=self.bootstrap_raw)
         self.assertEqual(result["status"], "PARTIAL")
         self.assertEqual(result["write_outcome"], "AMBIGUOUS")
