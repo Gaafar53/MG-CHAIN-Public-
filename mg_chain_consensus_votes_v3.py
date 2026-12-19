@@ -16,6 +16,7 @@ from mg_chain_crypto import (
 NETWORK = "MG-CHAIN"
 CHAIN_ID = 7737005
 PROTOCOL_VERSION = 3
+MAX_SIGNATURE_B64_CHARS = 128
 DOMAIN = b"MG-CHAIN-PHASE-VOTE-v3\x00"
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 PEER_ID_RE = re.compile(r"^mgp1-[0-9a-f]{64}$")
@@ -166,8 +167,9 @@ def verify_vote_v3(vote, validator_public_keys, *, expected_validator_set_epoch)
         raise V3VoteError("Unknown validator for active validator set")
     if not PEER_ID_RE.fullmatch(identity) or identity != validator_id_v3(public_der):
         raise V3VoteError("Validator identity/public key mismatch")
-    if not isinstance(vote["signature"], str):
-        raise V3VoteError("Vote signature must be a base64 string")
+    if (not isinstance(vote["signature"], str)
+            or len(vote["signature"]) > MAX_SIGNATURE_B64_CHARS):
+        raise V3VoteError("Vote signature must be a bounded base64 string")
     try:
         signature = base64.b64decode(vote["signature"], validate=True)
         VerifyingKey.from_der(public_der).verify(
