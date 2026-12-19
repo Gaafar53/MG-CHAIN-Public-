@@ -51,7 +51,7 @@ def project_validator_set_for_height(
     for transition in transitions:
         if height < transition["activation_height"]:
             break
-        validators = journal._decode_next_keys(transition)
+        validators = journal.decode_next_validator_public_keys(transition)
         epoch = transition["next_epoch"]
         set_hash = transition["next_validator_set_hash"]
         applied += 1
