@@ -8,7 +8,7 @@ from mg_chain_commit_store_v2 import V2CommitStore, V2CommitStoreError
 from mg_chain_consensus_votes_v2 import validator_id_v2
 from mg_chain_crypto import NIST256p, SigningKey, util
 import mg_chain_consensus_votes_v2 as votes_v2
-from mg_chain_state_v2 import build_block_v2
+from mg_chain_state_v2 import build_block_v2, transaction_id_v2
 
 
 class V2CommitStoreTests(unittest.TestCase):
@@ -93,6 +93,41 @@ class V2CommitStoreTests(unittest.TestCase):
         second = self.commit()
         self.assertEqual(second["block_hash"], first["block_hash"])
         self.assertEqual(self.store.get_tip()["height"], 1)
+
+    def test_repeating_identical_transfer_commit_is_idempotent(self):
+        payload = {
+            "sender": "mg1-alice", "recipient": "mg1-bob",
+            "amount": "250000000000000000", "nonce": "1",
+        }
+        tx = {
+            "tx_id": transaction_id_v2("transfer", payload),
+            "type": "transfer", "payload": payload,
+        }
+        block = build_block_v2(
+            height=1, parent_hash=self.parent, proposer_id=self.proposer,
+            transactions=[tx],
+        )
+        prevotes = self.votes("PREVOTE", block=block)
+        precommits = self.votes("PRECOMMIT", block=block)
+        first = self.store.commit_block_v2(
+            block, prevotes, precommits, self.validators, self.state,
+            expected_height=1, expected_parent_hash=self.parent, round_number=0,
+        )
+        retry = self.store.commit_block_v2(
+            block, prevotes, precommits, self.validators, self.state,
+            expected_height=1, expected_parent_hash=self.parent, round_number=0,
+        )
+        self.assertEqual(first["block_hash"], retry["block_hash"])
+        self.assertEqual(self.store.get_tip()["height"], 1)
+        recovered = self.store.get_block(1)
+        self.assertEqual(
+            recovered["state"]["accounts"]["mg1-alice"]["balance"],
+            "750000000000000000",
+        )
+        self.assertEqual(
+            recovered["state"]["accounts"]["mg1-bob"]["balance"],
+            "250000000000000000",
+        )
 
     def test_wrong_precommit_quorum_is_rejected(self):
         with self.assertRaisesRegex(V2CommitStoreError, "Insufficient"):
