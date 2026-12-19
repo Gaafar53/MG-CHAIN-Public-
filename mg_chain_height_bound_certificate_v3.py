@@ -5,6 +5,8 @@ projects the validator set for the certificate height, and then verifies the
 phase certificate against that projected set. It does not activate, commit,
 finalize, or unlock anything.
 """
+import re
+
 from mg_chain_finality_v3 import (
     V3CertificateError, verify_v3_phase_certificate,
 )
@@ -28,6 +30,12 @@ def verify_v3_phase_certificate_for_height(
     activation_height <= height selects the new set. This is not a consensus
     activation rule until independently implemented by all protocol nodes.
     """
+    if (not isinstance(expected_history_head_hash, str)
+            or re.fullmatch(r"[0-9a-f]{64}", expected_history_head_hash) is None):
+        raise V3HeightCertificateError(
+            "An externally pinned V3 transition history head hash is required"
+        )
+
     try:
         projection = project_validator_set_for_height(
             journal, height=height,
