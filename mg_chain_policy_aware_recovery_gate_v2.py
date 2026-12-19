@@ -44,6 +44,10 @@ def verify_policy_aware_checkpointed_recovery_v2(
         )
     try:
         state = policy_store.read_state()
+        if not isinstance(state, dict):
+            raise V2PolicyAwareRecoveryGateError(
+                "Governed witness-policy store returned malformed state"
+            )
         if state.get("trusted_policy_head") != trusted_policy_head:
             raise V2PolicyAwareRecoveryGateError(
                 "Local governed policy head does not match independent trusted pin"
