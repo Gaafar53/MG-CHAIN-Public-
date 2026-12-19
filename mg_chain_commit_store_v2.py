@@ -15,6 +15,9 @@ from mg_chain_finality_v2 import (
     V2FinalityEvidenceError, verify_precommit_certificate_v2,
 )
 from mg_chain_pipeline_v2 import V2PipelineError, validate_and_stage_block_v2
+from mg_chain_safe_proposal_v2 import (
+    V2ProposalSelectionError, select_locked_proposal_target_v2,
+)
 from mg_chain_state_v2 import V2ValidationError, state_root_v2, validate_block_v2, validate_state_v2
 
 MAX_RECORD_BYTES = 16 * 1024 * 1024
@@ -76,14 +79,27 @@ class V2CommitStore:
     def commit_block_v2(
         self, block, prevote_votes, precommit_votes, validator_public_keys,
         parent_state, *, expected_height, expected_parent_hash, round_number,
+        round_change_evidence=None,
     ):
         """Revalidate and atomically commit one exact next canonical block."""
         if type(round_number) is not int or round_number < 0:
             raise V2CommitStoreError("Round must be a non-negative integer")
         if round_number != 0:
-            raise V2CommitStoreError(
-                "Higher-round commit requires reviewed v2 round-change lock evidence"
-            )
+            if round_change_evidence is None:
+                raise V2CommitStoreError(
+                    "Higher-round commit requires reviewed v2 round-change lock evidence"
+                )
+            try:
+                selection = select_locked_proposal_target_v2(
+                    round_change_evidence,
+                    proposed_block_hash=block.get("block_hash"),
+                    parent_hash=block.get("parent_hash"),
+                )
+            except V2ProposalSelectionError as error:
+                raise V2CommitStoreError(str(error)) from error
+            if (selection["height"] != block.get("height")
+                    or selection["round"] != round_number):
+                raise V2CommitStoreError("Round-change evidence target mismatch")
         try:
             candidate = validate_and_stage_block_v2(
                 block, prevote_votes, validator_public_keys, parent_state,
