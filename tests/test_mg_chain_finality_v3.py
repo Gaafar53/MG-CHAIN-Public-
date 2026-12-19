@@ -82,6 +82,16 @@ class V3CertificateEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(V3CertificateError, "validator-set"):
             self.verify([self.votes[0], self.votes[1], changed])
 
+    def test_rejects_malformed_validator_identity_without_type_error(self):
+        changed = dict(self.votes[2])
+        changed["validator_id"] = ["not", "an", "identity"]
+        with self.assertRaisesRegex(V3CertificateError, "identity"):
+            self.verify([self.votes[0], self.votes[1], changed])
+
+    def test_rejects_more_votes_than_active_validators(self):
+        with self.assertRaisesRegex(V3CertificateError, "more votes"):
+            self.verify(self.votes + [dict(self.votes[0])])
+
     def test_rejects_invalid_signature(self):
         changed = dict(self.votes[2])
         changed["signature"] = "AAAA"
