@@ -473,6 +473,18 @@ class V2TrustedRecoveryTests(unittest.TestCase):
         self.assertFalse(quorum["witness_state_independence_established"])
         self.assertFalse(quorum["finalized"])
 
+        # The matching height-two database must pass trusted recovery first.
+        accepted = self.verify(expected_tip=expected_tip)
+        self.assertTrue(accepted["ok"])
+        self.assertTrue(accepted["trusted"])
+        self.assertTrue(accepted["state_replay_verified"])
+        self.assertEqual(accepted["height"], 2)
+        self.assertEqual(accepted["checkpoint_height"], 2)
+        self.assertEqual(accepted["checkpoint_status"], "TIP_MATCHES_EXTERNAL_CHECKPOINT")
+        self.assertTrue(accepted["tip_externally_checkpointed"])
+        self.assertFalse(accepted["checkpoint_advance_required"])
+        self.assertFalse(accepted["finalized"])
+
         # Replace the current database with the internally valid height-one copy.
         self.store = None
         for suffix in ("-wal", "-shm"):
