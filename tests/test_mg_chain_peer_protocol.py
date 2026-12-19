@@ -154,6 +154,25 @@ class PeerProtocolTests(unittest.TestCase):
             self.guard.consume(self.server_id, nonce, now=2000)
         )
 
+    def test_replay_guard_peer_scoping_survives_reopen(self):
+        path = str(Path(self.tmp.name) / "peer-scope-persistent.sqlite")
+        nonce = "12" * 32
+        other_peer_id = "mgp1-" + ("e" * 64)
+
+        first = ReplayGuard(path)
+        self.assertTrue(first.consume(self.client_id, nonce, now=3000))
+        self.assertTrue(first.consume(self.server_id, nonce, now=3000))
+
+        reopened = ReplayGuard(path)
+        with self.assertRaisesRegex(PeerProtocolError, "Replayed"):
+            reopened.consume(self.client_id, nonce, now=3001)
+        with self.assertRaisesRegex(PeerProtocolError, "Replayed"):
+            reopened.consume(self.server_id, nonce, now=3001)
+
+        # Persistence must retain peer scoping: a third identity can still
+        # use the same nonce without colliding with either stored identity.
+        self.assertTrue(reopened.consume(other_peer_id, nonce, now=3001))
+
 
 if __name__ == "__main__":
     unittest.main()
