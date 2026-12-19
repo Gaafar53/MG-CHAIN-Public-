@@ -314,6 +314,7 @@ class GovernedPolicyHistoryTests(unittest.TestCase):
             reopened = self._new_sqlite_policy_store(directory)
             state = reopened.read_state()
             self.assertEqual(state["record_count"], 3)
+            self.assertEqual(state["current_policy"], self.policy)
             self.assertEqual(state["trusted_policy_head"]["policy_sequence"], 2)
             verified = self.verify(
                 state["signed_history"], state["trusted_policy_head"],
