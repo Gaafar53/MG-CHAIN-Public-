@@ -87,7 +87,7 @@ def _validate_target(*, height, round_number, phase, block_hash, parent_hash):
         raise V3VoteError("Height must be a positive integer")
     if type(round_number) is not int or round_number < 0:
         raise V3VoteError("Round must be a non-negative integer")
-    if phase not in PHASES:
+    if not isinstance(phase, str) or phase not in PHASES:
         raise V3VoteError("Unsupported vote phase")
     if not isinstance(block_hash, str) or not HASH_RE.fullmatch(block_hash):
         raise V3VoteError("Invalid block hash")
@@ -159,11 +159,15 @@ def verify_vote_v3(vote, validator_public_keys, *, expected_validator_set_epoch)
     if vote["validator_set_hash"] != expected_hash:
         raise V3VoteError("Validator-set hash mismatch")
     identity = vote["validator_id"]
+    if not isinstance(identity, str):
+        raise V3VoteError("Validator identity must be a string")
     public_der = normalized.get(identity)
     if public_der is None:
         raise V3VoteError("Unknown validator for active validator set")
     if not PEER_ID_RE.fullmatch(identity) or identity != validator_id_v3(public_der):
         raise V3VoteError("Validator identity/public key mismatch")
+    if not isinstance(vote["signature"], str):
+        raise V3VoteError("Vote signature must be a base64 string")
     try:
         signature = base64.b64decode(vote["signature"], validate=True)
         VerifyingKey.from_der(public_der).verify(
