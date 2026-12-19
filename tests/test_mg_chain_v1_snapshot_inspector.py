@@ -65,5 +65,38 @@ class V1SnapshotInspectorTests(unittest.TestCase):
         self.assertEqual(first, second)
 
 
+    def test_inspection_does_not_mutate_snapshot_or_anchor(self):
+        snapshot, anchor = snapshot_fixture()
+        snapshot_before = copy.deepcopy(snapshot)
+        anchor_before = copy.deepcopy(anchor)
+        inspect_v1_snapshot(snapshot, anchor)
+        self.assertEqual(snapshot, snapshot_before)
+        self.assertEqual(anchor, anchor_before)
+
+    def test_rejects_extra_snapshot_fields(self):
+        snapshot, anchor = snapshot_fixture()
+        snapshot["operator_note"] = "untrusted"
+        with self.assertRaisesRegex(V1SnapshotInspectionError, "malformed fields"):
+            inspect_v1_snapshot(snapshot, anchor)
+
+    def test_rejects_boolean_height_in_expected_anchor(self):
+        snapshot, anchor = snapshot_fixture()
+        anchor["last_accepted_height"] = True
+        with self.assertRaisesRegex(V1SnapshotInspectionError, "invalid height"):
+            inspect_v1_snapshot(snapshot, anchor)
+
+    def test_rejects_noncanonical_hash_encoding(self):
+        snapshot, anchor = snapshot_fixture()
+        anchor["last_block_hash"] = "A" * 64
+        with self.assertRaisesRegex(V1SnapshotInspectionError, "invalid last_block_hash"):
+            inspect_v1_snapshot(snapshot, anchor)
+
+    def test_rejects_wrong_chain_id(self):
+        snapshot, anchor = snapshot_fixture()
+        snapshot["chain_id"] = CHAIN_ID + 1
+        with self.assertRaisesRegex(V1SnapshotInspectionError, "wrong chain ID"):
+            inspect_v1_snapshot(snapshot, anchor)
+
+
 if __name__ == "__main__":
     unittest.main()
