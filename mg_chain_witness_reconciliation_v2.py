@@ -44,8 +44,10 @@ def plan_witness_reconciliation_v2(target, observations, trusted_witness_ids):
         raise V2WitnessReconciliationError("Target chain ID is invalid")
     if type(target["sequence"]) is not int or target["sequence"] < 0:
         raise V2WitnessReconciliationError("Target sequence is invalid")
-    _hash_or_none(target["genesis_hash"], "genesis_hash")
-    _hash_or_none(target["record_hash"], "record_hash")
+    if _hash_or_none(target["genesis_hash"], "genesis_hash") is None:
+        raise V2WitnessReconciliationError("Target genesis hash is required")
+    if _hash_or_none(target["record_hash"], "record_hash") is None:
+        raise V2WitnessReconciliationError("Target record hash is required")
     _hash_or_none(target["previous_record_hash"], "previous_record_hash")
     if target["sequence"] == 0 and target["previous_record_hash"] is not None:
         raise V2WitnessReconciliationError("Genesis target must not have a previous record hash")
