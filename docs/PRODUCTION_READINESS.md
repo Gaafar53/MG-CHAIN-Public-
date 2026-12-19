@@ -6,13 +6,14 @@
 
 - The project has a local development network identity and Android-oriented client work.
 - Peer identity and signed challenge/response authentication have experimental implementations.
-- The current node is read-only and is not a public peer-discovery network.
-- Chain synchronization stores validated remote snapshots as candidates; it does not select forks or replace canonical state.
+- The current peer runtime is restricted to loopback addresses. It supports read-only status, optional signed phase-vote relay, and optional bounded synchronization-batch responses; it is not a public peer-discovery network.
+- Relayed phase votes can be signature-checked and durably recorded against a configured validator set. A vote acknowledgement or observed quorum is not a canonical block commit or finality.
+- Synchronization responses are candidate data only. The receiving side must validate entries locally; the runtime does not select forks or replace canonical state.
 - Validator certificates can be checked and recorded, but the current implementation does not establish finality or commit blocks to canonical state.
-- Experimental consensus foundations now include fixed validator-set/quorum rules, signed PREVOTE/PRECOMMIT phases, a local PREVOTE gate, PRECOMMIT certificate verification, a durable PREVOTE-quorum lock store, signed round-change reports with durable anti-equivocation, and a durable round counter advanced only by a verified round-change quorum. These components remain local foundations; they do not provide a complete distributed BFT protocol, safe cross-round proposal selection, canonical commit, or finality.
+- Experimental consensus foundations include fixed validator-set/quorum rules, signed PREVOTE/PRECOMMIT phases, a local PREVOTE gate, PRECOMMIT certificate verification, a durable PREVOTE-quorum lock store, signed round-change reports with durable anti-equivocation, and a durable round counter advanced only by a verified round-change quorum. These components remain local foundations; they do not provide a complete distributed BFT protocol, safe cross-round proposal selection, canonical commit, or finality.
 - Local SQLite state can still be altered or rolled back by a device administrator.
 
-## Newly implemented experimental peer primitives
+## Implemented experimental peer primitives
 
 - Signed HELLO/CHALLENGE/AUTH/ACK handshake bound to MG-CHAIN network,
   chain ID, protocol version, peer identities, and fresh nonces.
@@ -20,11 +21,17 @@
 - Durable replay protection for authenticated client nonces.
 - Canonical JSON framing with a 64 KiB message limit and asyncio stream
   read/write helpers.
+- Optional signed phase-vote relay with durable received-vote validation,
+  duplicate handling, and conflicting-slot rejection.
+- Optional bounded synchronization-batch serving; received entries remain
+  unvalidated candidates.
 
-These are protocol primitives, not a running P2P network. They do not encrypt
-traffic and do not implement peer discovery, public listeners, connection
-deadlines, rate limiting, bootstrap governance, key rotation, or production
-operations. Do not expose them as a public service.
+These are protocol primitives and a loopback integration harness, not a
+running public P2P network. The transport does not encrypt traffic. Automated
+peer-runtime tests currently exercise client/server identities over loopback
+within one test process; they do not demonstrate independently launched
+processes, independently administered validators, or multi-host operation.
+Do not expose the experimental runtime as a public service.
 
 ## Required engineering gates
 
@@ -37,6 +44,7 @@ operations. Do not expose them as a public service.
 - Implement authenticated peer discovery and bootstrap.
 - Add bounded peer counts, rate limits, connection quotas, and abuse protections.
 - Test reconnects, duplicate peers, malformed messages, and intermittent mobile connectivity.
+- Add independent-process loopback tests, then controlled multi-host tests after transport security and admission controls are reviewed.
 
 ### 3. Consensus and finality
 - Select and document a consensus protocol.
