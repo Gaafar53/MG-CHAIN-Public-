@@ -4,6 +4,7 @@ This reference store atomically persists each signed policy record, its governan
 approvals, the current policy snapshot, and the local head. It is not an
 independent trust anchor and is not rollback-resistant.
 """
+import base64
 import json
 import sqlite3
 from contextlib import closing
@@ -48,10 +49,39 @@ class V2SQLiteGovernedPolicyStore:
         return connection
 
     @staticmethod
+    def _pack_json_value(value):
+        if isinstance(value, bytes):
+            return {"$mg_chain_bytes_b64": base64.b64encode(value).decode("ascii")}
+        if isinstance(value, dict):
+            return {key: V2SQLiteGovernedPolicyStore._pack_json_value(item)
+                    for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [V2SQLiteGovernedPolicyStore._pack_json_value(item) for item in value]
+        return value
+
+    @staticmethod
+    def _unpack_json_value(value):
+        if isinstance(value, dict):
+            if set(value) == {"$mg_chain_bytes_b64"}:
+                encoded = value["$mg_chain_bytes_b64"]
+                if not isinstance(encoded, str):
+                    raise V2GovernedPolicyStoreError("Stored byte field is malformed")
+                try:
+                    return base64.b64decode(encoded, validate=True)
+                except (ValueError, TypeError) as error:
+                    raise V2GovernedPolicyStoreError("Stored byte field is malformed") from error
+            return {key: V2SQLiteGovernedPolicyStore._unpack_json_value(item)
+                    for key, item in value.items()}
+        if isinstance(value, list):
+            return [V2SQLiteGovernedPolicyStore._unpack_json_value(item) for item in value]
+        return value
+
+    @staticmethod
     def _json_bytes(value):
         try:
+            packed = V2SQLiteGovernedPolicyStore._pack_json_value(value)
             return json.dumps(
-                value, sort_keys=True, separators=(",", ":"),
+                packed, sort_keys=True, separators=(",", ":"),
                 ensure_ascii=True, allow_nan=False,
             ).encode("ascii")
         except (TypeError, ValueError, RecursionError) as error:
@@ -68,7 +98,7 @@ class V2SQLiteGovernedPolicyStore:
     @staticmethod
     def _json_value(raw):
         try:
-            return json.loads(bytes(raw).decode("utf-8"))
+            return V2SQLiteGovernedPolicyStore._unpack_json_value(json.loads(bytes(raw).decode("utf-8")) )
         except (TypeError, ValueError, UnicodeDecodeError) as error:
             raise V2GovernedPolicyStoreError("Stored policy data is malformed") from error
 
