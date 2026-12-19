@@ -1,6 +1,6 @@
 # V2 External Tip Checkpoint — Integration Design
 
-**Status: design proposal only. No checkpoint backend or node integration is implemented by this document.**
+**Status: record validation is implemented; no checkpoint provider, authentication backend, or node integration exists.**
 
 ## Purpose
 
@@ -21,6 +21,8 @@ A versioned checkpoint record should bind at least:
 - `previous_record_hash`: hash of the prior accepted checkpoint record, null only for the bootstrap record.
 
 The record must have one canonical serialization before hashing or signing. Unknown fields, duplicate keys, non-canonical encodings, booleans in integer fields, and mismatched chain/genesis identities must be rejected.
+
+The module `mg_chain_checkpoint_record_v2.py` implements strict record-shape validation, canonical JSON parsing (including duplicate-key rejection), SHA-256 record hashing, and successor sequence/link/height checks. These functions validate data only; the hash is not a signature or MAC. The parser requires the exact canonical JSON byte representation. Callers receiving provider records must use this parser and separately verify provider authentication.
 
 The sequence and previous-record link help detect reordering or deletion when the provider retains an authenticated append-only history. They do not independently prevent rollback if the entire provider state can also be restored.
 
@@ -89,4 +91,4 @@ Do not connect checkpoint handling to node startup or describe anti-rollback as 
 
 ## Scope boundary
 
-This is a design document only. It adds no provider, credentials, network service, startup gate, checkpoint writes, consensus behavior, canonical commit, or production finality. MG-CHAIN remains an experimental local prototype.
+This change adds only a provider-independent checkpoint record validator and its unit tests. It adds no provider, credentials, network service, startup gate, checkpoint writes, consensus behavior, canonical commit, anti-rollback guarantee, or production finality. MG-CHAIN remains an experimental local prototype.
