@@ -102,9 +102,10 @@ def verify_trusted_recovery_v2(
                     and (not isinstance(expected_tip["block_hash"], str)
                          or not re.fullmatch(r"[0-9a-f]{64}", expected_tip["block_hash"])))):
             raise V2TrustedRecoveryError("External tip checkpoint is malformed")
-        if (tip["height"] != expected_tip["height"]
-                or tip["block_hash"] != expected_tip["block_hash"]):
-            raise V2TrustedRecoveryError("Stored tip does not match external rollback checkpoint")
+        if expected_tip["height"] > tip["height"]:
+            raise V2TrustedRecoveryError(
+                "Stored tip is behind the external rollback checkpoint"
+            )
 
     height = tip["height"]
     if height == 0:
@@ -113,6 +114,9 @@ def verify_trusted_recovery_v2(
             "block_count": 0, "genesis_hash": calculated_genesis_hash,
             "validator_count": len(validators),
             "cryptographic_certificates_verified": True,
+            "checkpoint_is_ancestor": expected_tip is not None,
+            "checkpoint_height": 0 if expected_tip is not None else None,
+            "uncheckpointed_block_count": 0,
             "finalized": False,
         }
 
@@ -184,6 +188,12 @@ def verify_trusted_recovery_v2(
                 raise V2TrustedRecoveryError("Recomputed state root mismatch")
             parent_state = recovered_state
             parent_hash = block["block_hash"]
+            if (expected_tip is not None
+                    and expected_tip["height"] == expected_height
+                    and expected_tip["block_hash"] != parent_hash):
+                raise V2TrustedRecoveryError(
+                    "Stored chain does not extend the external rollback checkpoint"
+                )
         except V2TrustedRecoveryError:
             raise
         except (V2PipelineError, V2FinalityEvidenceError, V2ValidationError,
@@ -199,5 +209,13 @@ def verify_trusted_recovery_v2(
         "block_count": height, "genesis_hash": calculated_genesis_hash,
         "tip_hash": parent_hash, "validator_count": len(validators),
         "cryptographic_certificates_verified": True,
-        "state_replay_verified": True, "finalized": False,
+        "state_replay_verified": True,
+        "checkpoint_is_ancestor": expected_tip is not None,
+        "checkpoint_height": (
+            expected_tip["height"] if expected_tip is not None else None
+        ),
+        "uncheckpointed_block_count": (
+            height - expected_tip["height"] if expected_tip is not None else None
+        ),
+        "finalized": False,
     }

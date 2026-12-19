@@ -259,6 +259,47 @@ class V2TrustedRecoveryTests(unittest.TestCase):
             self.verify()
 
 
+    def test_recovery_accepts_verified_extension_after_checkpoint_crash(self):
+        self.commit()
+        first_hash = self.block["block_hash"]
+        first_state = self.store.get_block(1)["state"]
+        second_block = build_block_v2(
+            height=2, parent_hash=first_hash,
+            proposer_id=next(iter(self.validators)), transactions=[],
+        )
+        self.store.commit_block_v2(
+            second_block,
+            self.votes_for("PREVOTE", second_block, 2, first_hash),
+            self.votes_for("PRECOMMIT", second_block, 2, first_hash),
+            self.validators, first_state, expected_height=2,
+            expected_parent_hash=first_hash, round_number=0,
+        )
+
+        result = self.verify(expected_tip={
+            "height": 1, "block_hash": first_hash,
+        })
+        self.assertTrue(result["trusted"])
+        self.assertTrue(result["state_replay_verified"])
+        self.assertTrue(result["checkpoint_is_ancestor"])
+        self.assertEqual(result["checkpoint_height"], 1)
+        self.assertEqual(result["uncheckpointed_block_count"], 1)
+        self.assertEqual(result["height"], 2)
+
+    def test_recovery_rejects_chain_that_diverges_at_checkpoint_height(self):
+        self.commit()
+        with self.assertRaisesRegex(
+                V2TrustedRecoveryError, "does not extend the external rollback checkpoint"):
+            self.verify(expected_tip={
+                "height": 1, "block_hash": "f" * 64,
+            })
+
+    def test_recovery_rejects_checkpoint_ahead_of_local_database(self):
+        with self.assertRaisesRegex(
+                V2TrustedRecoveryError, "behind the external rollback checkpoint"):
+            self.verify(expected_tip={
+                "height": 1, "block_hash": "f" * 64,
+            })
+
     def test_recovery_rejects_rollback_to_older_valid_database_snapshot(self):
         self.commit()
         snapshot_path = str(Path(self.temp.name) / "height-one.sqlite3")
@@ -295,7 +336,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
         # The old snapshot is internally valid, so only an external checkpoint
         # can distinguish it from a legitimately shorter chain.
         self.assertEqual(self.verify()["height"], 1)
-        with self.assertRaisesRegex(V2TrustedRecoveryError, "rollback checkpoint"):
+        with self.assertRaisesRegex(V2TrustedRecoveryError, "behind the external rollback checkpoint"):
             self.verify(expected_tip={
                 "height": 2, "block_hash": second_block["block_hash"],
             })
