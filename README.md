@@ -167,3 +167,6 @@ No license has been granted yet. Until a license file is added, all rights are r
 
 - [Run and check a single-device local node](run_local_node.py)
 - [Termux setup and limitations](docs/LOCAL_TERMUX_NODE.md)
+
+- [Protocol-v3 independent journal replay compatibility tests](tests/test_mg_chain_v3_node_compatibility.py)
+- [Protocol-v3 independent journal replay compatibility scope and limitations](docs/V3_MULTI_NODE_COMPATIBILITY.md)
