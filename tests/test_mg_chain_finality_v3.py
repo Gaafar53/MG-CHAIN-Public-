@@ -90,7 +90,7 @@ class V3CertificateEvidenceTests(unittest.TestCase):
 
     def test_rejects_more_votes_than_active_validators(self):
         with self.assertRaisesRegex(V3CertificateError, "more votes"):
-            self.verify(self.votes + [dict(self.votes[0])])
+            self.verify([self.votes[0], self.votes[0], *self.votes[1:]])
 
     def test_rejects_invalid_signature(self):
         changed = dict(self.votes[2])
