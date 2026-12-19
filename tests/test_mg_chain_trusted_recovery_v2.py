@@ -186,5 +186,71 @@ class V2TrustedRecoveryTests(unittest.TestCase):
             self.verify()
 
 
+    def test_trusted_recovery_succeeds_after_store_reopen(self):
+        self.commit()
+        self.store = V2CommitStore(self.path)
+        self.assertEqual(self.store.integrity_check(), {"ok": True})
+        result = self.verify()
+        self.assertTrue(result["trusted"])
+        self.assertTrue(result["state_replay_verified"])
+        self.assertEqual(result["height"], 1)
+
+    def test_tampered_stored_prevote_signature_is_rejected(self):
+        self.commit()
+        with sqlite3.connect(self.path) as db:
+            raw = db.execute(
+                "SELECT prevotes_json FROM v2_blocks WHERE height=1"
+            ).fetchone()[0]
+            votes = json.loads(raw)
+            votes[0]["signature"] = base64.b64encode(
+                b"invalid-prevote-signature"
+            ).decode("ascii")
+            db.execute(
+                "UPDATE v2_blocks SET prevotes_json=? WHERE height=1",
+                (json.dumps(votes, sort_keys=True, separators=(",", ":")),),
+            )
+        with self.assertRaises(V2TrustedRecoveryError):
+            self.verify()
+
+    def test_duplicate_precommit_signer_is_rejected_on_recovery(self):
+        self.commit()
+        with sqlite3.connect(self.path) as db:
+            raw = db.execute(
+                "SELECT precommits_json FROM v2_blocks WHERE height=1"
+            ).fetchone()[0]
+            votes = json.loads(raw)
+            votes[1] = dict(votes[0])
+            db.execute(
+                "UPDATE v2_blocks SET precommits_json=? WHERE height=1",
+                (json.dumps(votes, sort_keys=True, separators=(",", ":")),),
+            )
+        with self.assertRaises(V2TrustedRecoveryError):
+            self.verify()
+
+    def test_missing_precommit_certificate_is_rejected_on_recovery(self):
+        self.commit()
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE v2_blocks SET precommits_json='[]' WHERE height=1"
+            )
+        with self.assertRaisesRegex(V2TrustedRecoveryError, "certificates are missing"):
+            self.verify()
+
+    def test_tampered_stored_state_is_rejected_on_recovery(self):
+        self.commit()
+        with sqlite3.connect(self.path) as db:
+            raw = db.execute(
+                "SELECT state_json FROM v2_blocks WHERE height=1"
+            ).fetchone()[0]
+            state = json.loads(raw)
+            state["accounts"]["mg1-alice"]["balance"] = "999"
+            db.execute(
+                "UPDATE v2_blocks SET state_json=? WHERE height=1",
+                (json.dumps(state, sort_keys=True, separators=(",", ":")),),
+            )
+        with self.assertRaises(V2TrustedRecoveryError):
+            self.verify()
+
+
 if __name__ == "__main__":
     unittest.main()
