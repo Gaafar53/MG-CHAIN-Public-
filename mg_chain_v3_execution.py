@@ -134,6 +134,11 @@ def apply_transfer_v3(state, transaction):
             "supply_conserved": True, "committed": False, "finalized": False}
 
 
+def state_root_v3(state):
+    validate_state_v3(state)
+    return hashlib.sha256(STATE_DOMAIN_V3 + _canonical_bytes(state)).hexdigest()
+
+
 def execute_transfers_v3(state, transactions):
     """Apply ordered transfers atomically to a private copy; no partial result on failure."""
     validate_state_v3(state)
@@ -151,7 +156,7 @@ def execute_transfers_v3(state, transactions):
         except V3ExecutionError as error:
             raise V3ExecutionError("Transaction " + str(index) + " rejected: " + str(error)) from error
     validate_state_v3(working)
-    root = hashlib.sha256(STATE_DOMAIN_V3 + _canonical_bytes(working)).hexdigest()
+    root = state_root_v3(working)
     return {"valid": True, "state": working, "state_root": root,
             "transaction_count": len(transactions), "supply_conserved": True,
             "committed": False, "finalized": False}
