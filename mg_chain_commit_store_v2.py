@@ -166,7 +166,10 @@ class V2CommitStore:
                      calculated_root, records[0], records[1], records[2], records[3]),
                 )
                 db.execute(
-                    "INSERT INTO v2_tip(singleton,height,block_hash) VALUES (1,?,?)",
+                    """INSERT INTO v2_tip(singleton,height,block_hash) VALUES (1,?,?)
+                       ON CONFLICT(singleton) DO UPDATE SET
+                           height=excluded.height,
+                           block_hash=excluded.block_hash""",
                     (block["height"], block["block_hash"]),
                 )
                 db.execute("COMMIT")
