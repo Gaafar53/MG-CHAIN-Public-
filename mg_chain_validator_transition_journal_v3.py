@@ -97,6 +97,8 @@ class V3ValidatorTransitionJournal:
                 signatures = json.loads(raw_signatures)
             except (TypeError, ValueError) as error:
                 raise V3TransitionJournalError("Stored transition JSON is malformed") from error
+            if not isinstance(transition, dict) or not isinstance(signatures, list):
+                raise V3TransitionJournalError("Stored transition record has an invalid shape")
             if stored_previous_hash != previous_record_hash or transition.get("next_epoch") != row_epoch:
                 raise V3TransitionJournalError("Transition journal chain or epoch sequence is broken")
             transition_json = _canonical_json(transition)
