@@ -27,6 +27,9 @@ from mg_chain_genesis_v2 import (
     build_genesis_manifest, genesis_manifest_hash, genesis_state,
 )
 from mg_chain_state_v2 import build_block_v2
+from mg_chain_fully_pinned_policy_recovery_gate_v2 import (
+    verify_fully_pinned_policy_aware_checkpointed_recovery_v2,
+)
 from mg_chain_policy_aware_recovery_gate_v2 import (
     V2PolicyAwareRecoveryGateError,
     verify_policy_aware_checkpointed_recovery_v2,
@@ -352,6 +355,66 @@ class FullPolicyCheckpointRecoveryIntegrationTests(unittest.TestCase):
         self.assertFalse(
             restored_backend.verify_local_history()["rollback_resistant"],
         )
+
+
+    def _current_checkpoint_pin(self, provider=None):
+        from mg_chain_checkpoint_record_v2 import parse_checkpoint_record_json_v2
+        active_provider = self.provider if provider is None else provider
+        record = parse_checkpoint_record_json_v2(
+            active_provider.read_current_authenticated(),
+            expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        return {
+            "chain_id": self.chain_id,
+            "genesis_hash": self.genesis_hash,
+            "sequence": record["sequence"],
+            "record_hash": checkpoint_record_hash_v2(
+                record,
+                expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            ),
+        }
+
+    def test_fully_pinned_gate_checks_both_external_pins_before_chain_recovery(self):
+        self._commit_block()
+        self._advance_checkpoint(0, None)
+        self._advance_checkpoint(1, self.block["block_hash"])
+        pin = self._current_checkpoint_pin()
+        result = verify_fully_pinned_policy_aware_checkpointed_recovery_v2(
+            self.provider,
+            self.chain_store,
+            self.policy_store,
+            trusted_checkpoint_head_pin=pin,
+            **self._policy_kwargs(),
+        )
+        self.assertTrue(result["checkpoint_head_pin_verified_before_recovery"])
+        self.assertTrue(result["policy_verified_before_recovery"])
+        self.assertTrue(result["checkpoint_recovery"]["trusted"])
+        self.assertTrue(result["checkpoint_head_pin"]["external_head_pin_matched"])
+        self.assertFalse(result["rollback_resistant"])
+        self.assertFalse(result["finalized"])
+
+    def test_fully_pinned_gate_rejects_restored_provider_before_chain_recovery(self):
+        self._advance_checkpoint(0, None)
+        snapshot_path = str(self.root / "checkpoint-pinned-gate-snapshot.sqlite3")
+        shutil.copy2(self.checkpoint_path, snapshot_path)
+        self._commit_block()
+        self._advance_checkpoint(1, self.block["block_hash"])
+        pin = self._current_checkpoint_pin()
+        shutil.copy2(snapshot_path, self.checkpoint_path)
+        restored_provider = self._new_provider(backend=self._new_backend())
+        with self.assertRaisesRegex(
+            V2PolicyAwareRecoveryGateError,
+            "External checkpoint head pin verification failed",
+        ):
+            verify_fully_pinned_policy_aware_checkpointed_recovery_v2(
+                restored_provider,
+                self.chain_store,
+                self.policy_store,
+                trusted_checkpoint_head_pin=pin,
+                **self._policy_kwargs(),
+            )
 
 
 if __name__ == "__main__":
