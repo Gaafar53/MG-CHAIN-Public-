@@ -54,12 +54,13 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
         }
 
     def votes(self, keys, validator_set, epoch, height, phase,
-              block_hash="a" * 64):
+              block_hash="a" * 64, parent_hash="b" * 64,
+              round_number=0):
         return [
             create_vote_v3(
                 key, validator_set, validator_set_epoch=epoch,
-                height=height, round_number=0, phase=phase,
-                block_hash=block_hash, parent_hash="b" * 64,
+                height=height, round_number=round_number, phase=phase,
+                block_hash=block_hash, parent_hash=parent_hash,
             )
             for key in keys[:3]
         ]
@@ -71,11 +72,13 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
             **self.anchor, **kwargs,
         )
 
-    def verify_pair(self, height, prevotes, precommits, **kwargs):
+    def verify_pair(self, height, prevotes, precommits, *,
+                    round_number=0, block_hash="a" * 64,
+                    parent_hash="b" * 64, **kwargs):
         return verify_v3_epoch_bound_phase_certificate_pair(
             self.journal, prevotes, precommits, height=height,
-            round_number=0, block_hash="a" * 64, parent_hash="b" * 64,
-            **self.anchor, **kwargs,
+            round_number=round_number, block_hash=block_hash,
+            parent_hash=parent_hash, **self.anchor, **kwargs,
         )
 
     def test_uses_previous_set_before_activation_height(self):
@@ -140,6 +143,34 @@ class V3EpochBoundCertificateRecoveryTests(unittest.TestCase):
         prevotes = self.votes(self.new_keys, self.new, 4, 100, "PREVOTE")[:2]
         precommits = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
         with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "quorum"):
+            self.verify_pair(100, prevotes, precommits)
+
+    def test_rejects_precommit_for_different_parent_hash(self):
+        prevotes = self.votes(self.new_keys, self.new, 4, 100, "PREVOTE")
+        precommits = self.votes(
+            self.new_keys, self.new, 4, 100, "PRECOMMIT",
+            parent_hash="c" * 64)
+        with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "does not match"):
+            self.verify_pair(100, prevotes, precommits)
+
+    def test_rejects_precommit_for_different_round(self):
+        prevotes = self.votes(
+            self.new_keys, self.new, 4, 100, "PREVOTE", round_number=0)
+        precommits = self.votes(
+            self.new_keys, self.new, 4, 100, "PRECOMMIT", round_number=1)
+        with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "does not match"):
+            self.verify_pair(100, prevotes, precommits)
+
+    def test_rejects_wrong_phase_in_prevote_bundle(self):
+        prevotes = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
+        precommits = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
+        with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "does not match"):
+            self.verify_pair(100, prevotes, precommits)
+
+    def test_rejects_old_epoch_evidence_after_activation(self):
+        prevotes = self.votes(self.old_keys, self.old, 3, 100, "PREVOTE")
+        precommits = self.votes(self.new_keys, self.new, 4, 100, "PRECOMMIT")
+        with self.assertRaisesRegex(V3EpochCertificateRecoveryError, "does not match"):
             self.verify_pair(100, prevotes, precommits)
 
 
