@@ -121,6 +121,35 @@ class RoundManagerTests(unittest.TestCase):
         self.assertFalse(result["unlocked"])
         self.assertFalse(result["finalized"])
 
+    def test_conflicting_lock_reports_cannot_clear_lock_after_restart(self):
+        block = "1" * 64
+        parent = "2" * 64
+        self.lock_store.apply_prevote_quorum(
+            self._prevotes(block, parent, height=14), height=14,
+            round_number=0, block_hash=block, parent_hash=parent)
+        before = self.lock_store.get_lock(14)
+
+        reports = [
+            sign_round_change(
+                key, height=14, new_round=5,
+                lock={
+                    "round": 2,
+                    "block_hash": ("3" if index % 2 == 0 else "4") * 64,
+                    "parent_hash": parent,
+                },
+            )
+            for index, key in enumerate(self.keys[:3])
+        ]
+        result = self.manager.advance(reports, height=14, new_round=5)
+        self.assertEqual(result["lock_preserved"], before)
+
+        restored_store = LockStateStore(self.lock_path, self.validators)
+        restored = RoundManager(self.path, self.validators, restored_store)
+        self.assertEqual(restored.current_round(14), 5)
+        self.assertEqual(restored_store.get_lock(14), before)
+        self.assertFalse(result["unlocked"])
+        self.assertFalse(result["finalized"])
+
     def _prevotes(self, block, parent, height=9):
         from mg_chain_consensus_votes import PhaseVoteJournal
         votes = []
