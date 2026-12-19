@@ -48,7 +48,7 @@ def _verify_projected_phase(projection, votes, *, phase, height,
         )
     except V3CertificateError as error:
         raise V3EpochCertificateRecoveryError(
-            "V3 phase certificate rejected: " + str(error)
+            "V3 phase certificate does not match trusted evidence: " + str(error)
         ) from error
 
 
