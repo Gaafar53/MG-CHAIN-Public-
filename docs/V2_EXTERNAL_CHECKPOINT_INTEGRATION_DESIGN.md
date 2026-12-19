@@ -135,3 +135,12 @@ Use this backend only for local development, adapter integration tests, crash/re
 
 
 The SQLite reference-backend tests also exercise two critical boundaries: concurrent compare-and-append calls using the same expected tip must yield exactly one successful append, and restoring a previously copied database file can restore an older but internally valid signed history. The latter is an explicit regression demonstration of why local SQLite triggers and signatures are not an independent anti-rollback anchor.
+
+
+## Independent witness consistency gate (read-only)
+
+`mg_chain_checkpoint_witness_consistency_v2.py` adds a read-only gate that requires at least two authenticated witness adapters to return the exact same canonical checkpoint record as the candidate recovery anchor. It fails closed on a missing witness, an uninitialized witness, malformed data, an unavailable witness, or any disagreement. All configured witnesses are required to agree; this is intentionally not a majority/quorum rule.
+
+This gate checks cross-witness consistency only. It does not write checkpoints, coordinate multi-provider compare-and-append, prove that witness services have independent administration, or establish monotonic storage. If all witnesses can be rolled back together, or if their authentication keys/trust roots are compromised together, an older record may still be accepted. The result explicitly reports `independent_rollback_resistance_established: false` and `finalized: false`.
+
+Before using witnesses as an anti-rollback control, a separate protocol must define independently administered witness enrollment, key rotation, durable monotonic state, append authorization, multi-witness advancement/reconciliation after partial failures, and independent operational review. The current gate is a fail-closed consistency building block, not an operational security boundary.
