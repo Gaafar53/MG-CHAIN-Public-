@@ -58,6 +58,14 @@ class V2SQLiteGovernedPolicyStore:
             raise V2GovernedPolicyStoreError("Store data is not canonical JSON") from error
 
     @staticmethod
+    def _raw_bytes(raw):
+        if isinstance(raw, str):
+            return raw.encode("utf-8")
+        if isinstance(raw, bytes):
+            return raw
+        raise V2GovernedPolicyStoreError("Signed policy envelope must be bytes or text")
+
+    @staticmethod
     def _json_value(raw):
         try:
             return json.loads(bytes(raw).decode("utf-8"))
@@ -148,7 +156,7 @@ class V2SQLiteGovernedPolicyStore:
                         policy_snapshot = None
                     connection.execute(
                         "INSERT INTO governed_policy_history VALUES (?, ?, ?, ?, ?)",
-                        (sequence, record_hash, bytes(envelope),
+                        (sequence, record_hash, self._raw_bytes(envelope),
                          self._json_bytes(list(approvals)), policy_snapshot),
                     )
                 connection.execute(
@@ -171,7 +179,7 @@ class V2SQLiteGovernedPolicyStore:
     @staticmethod
     def _decode_record(envelope):
         try:
-            value = json.loads(bytes(envelope).decode("utf-8"))
+            value = json.loads(V2SQLiteGovernedPolicyStore._raw_bytes(envelope).decode("utf-8"))
             record = value["record"]
             if not isinstance(record, dict):
                 raise ValueError("record is not an object")
@@ -196,7 +204,7 @@ class V2SQLiteGovernedPolicyStore:
                 connection.commit()
             if not rows or head is None:
                 raise V2GovernedPolicyStoreError("Governed policy store is not initialized")
-            history = [bytes(row[2]) for row in rows]
+            history = [self._raw_bytes(row[2]) for row in rows]
             approvals = {
                 row[0]: self._json_value(row[3]) for row in rows if row[0] > 0
             }
@@ -265,12 +273,12 @@ class V2SQLiteGovernedPolicyStore:
                         "Governed policy update was rejected before persistence"
                     ) from error
 
-                record = self._decode_record(candidate_signed_envelope)
+                self._decode_record(candidate_signed_envelope)
                 sequence = accepted["policy_sequence"]
                 record_hash = accepted["record_hash"]
                 connection.execute(
                     "INSERT INTO governed_policy_history VALUES (?, ?, ?, ?, ?)",
-                    (sequence, record_hash, bytes(candidate_signed_envelope),
+                    (sequence, record_hash, self._raw_bytes(candidate_signed_envelope),
                      self._json_bytes(list(candidate_governance_approvals)),
                      self._json_bytes(proposed_policy)),
                 )
