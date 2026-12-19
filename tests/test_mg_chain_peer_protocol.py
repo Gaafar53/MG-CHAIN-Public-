@@ -1,3 +1,4 @@
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +8,8 @@ from mg_chain_crypto import NIST256p, SigningKey
 from mg_chain_peer_protocol import (
     PeerProtocolError, ReplayGuard, create_hello, verify_hello,
     create_challenge, verify_challenge, create_auth, verify_auth,
-    create_ack, verify_ack, encode_frame, decode_frame, MAX_FRAME_BYTES,
+    create_ack, verify_ack, encode_frame, decode_frame, read_frame,
+    write_frame, MAX_FRAME_BYTES,
 )
 
 
@@ -251,6 +253,60 @@ class PeerProtocolTests(unittest.TestCase):
                     guard.consume(
                         self.client_id, "14" * 32, now=timestamp
                     )
+
+
+class PeerAsyncFrameTests(unittest.IsolatedAsyncioTestCase):
+    async def test_read_frame_accepts_complete_stream_frame(self):
+        message = {"type": "PING", "height": 23}
+        reader = asyncio.StreamReader()
+        reader.feed_data(encode_frame(message))
+        reader.feed_eof()
+
+        self.assertEqual(await read_frame(reader), message)
+
+    async def test_read_frame_rejects_truncated_header(self):
+        reader = asyncio.StreamReader()
+        reader.feed_data(bytes((0, 0)))
+        reader.feed_eof()
+
+        with self.assertRaisesRegex(PeerProtocolError, "Truncated"):
+            await read_frame(reader)
+
+    async def test_read_frame_rejects_truncated_payload(self):
+        encoded = encode_frame({"type": "PING"})
+        reader = asyncio.StreamReader()
+        reader.feed_data(encoded[:-1])
+        reader.feed_eof()
+
+        with self.assertRaisesRegex(PeerProtocolError, "Truncated"):
+            await read_frame(reader)
+
+    async def test_read_frame_rejects_oversized_length_before_payload_read(self):
+        reader = asyncio.StreamReader()
+        reader.feed_data((MAX_FRAME_BYTES + 1).to_bytes(4, "big"))
+
+        with self.assertRaisesRegex(PeerProtocolError, "length"):
+            await read_frame(reader)
+
+    async def test_write_frame_emits_one_encoded_frame_and_drains(self):
+        message = {"type": "PING", "height": 24}
+
+        class RecordingWriter:
+            def __init__(self):
+                self.data = []
+                self.drained = False
+
+            def write(self, data):
+                self.data.append(data)
+
+            async def drain(self):
+                self.drained = True
+
+        writer = RecordingWriter()
+        await write_frame(writer, message)
+
+        self.assertEqual(writer.data, [encode_frame(message)])
+        self.assertTrue(writer.drained)
 
 
 if __name__ == "__main__":
