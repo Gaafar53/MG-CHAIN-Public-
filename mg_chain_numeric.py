@@ -21,6 +21,8 @@ def parse_uint256(encoded):
     """Parse a canonical unsigned 256-bit base-10 integer string."""
     if not isinstance(encoded, str) or not UINT256_RE.fullmatch(encoded):
         raise NumericEncodingError("Expected canonical unsigned decimal string")
+    if len(encoded) > len(str(UINT256_MAX)):
+        raise NumericEncodingError("Value exceeds uint256 maximum")
     value = int(encoded, 10)
     if value > UINT256_MAX:
         raise NumericEncodingError("Value exceeds uint256 maximum")
@@ -42,6 +44,9 @@ def parse_token_amount(amount):
     if not match:
         raise NumericEncodingError("Token amount is not in canonical decimal form")
     whole, fraction = match.groups()
+    max_whole_digits = len(str(UINT256_MAX // (10 ** TOKEN_DECIMALS)))
+    if len(whole) > max_whole_digits:
+        raise NumericEncodingError("Token amount exceeds uint256 maximum")
     fraction = (fraction or "").ljust(TOKEN_DECIMALS, "0")
     units = int(whole) * (10 ** TOKEN_DECIMALS) + int(fraction or "0")
     if units > UINT256_MAX:
