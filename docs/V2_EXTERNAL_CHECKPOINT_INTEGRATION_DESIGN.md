@@ -1,6 +1,6 @@
 # V2 External Tip Checkpoint — Integration Design
 
-**Status: record validation is implemented; no checkpoint provider, authentication backend, or node integration exists.**
+**Status: record validation and a provider contract/orchestration adapter are implemented; no production provider, authentication backend, or node integration exists.**
 
 ## Purpose
 
@@ -25,6 +25,11 @@ The record must have one canonical serialization before hashing or signing. Unkn
 The module `mg_chain_checkpoint_record_v2.py` implements strict record-shape validation, canonical JSON parsing (including duplicate-key rejection), SHA-256 record hashing, and successor sequence/link/height checks. These functions validate data only; the hash is not a signature or MAC. The parser requires the exact canonical JSON byte representation. Callers receiving provider records must use this parser and separately verify provider authentication.
 
 The sequence and previous-record link help detect reordering or deletion when the provider retains an authenticated append-only history. They do not independently prevent rollback if the entire provider state can also be restored.
+
+The module `mg_chain_checkpoint_provider_v2.py` now defines a provider protocol and fail-closed advancement orchestration. It requires an authenticated current-record read and an atomic compare-and-append against both the prior sequence and record hash. It permits only the bootstrap record on an empty provider and then exactly one next block height per append. A stale compare-and-append is surfaced as a conflict; provider read/write errors do not fall back to the local database.
+
+The accompanying concurrency tests use an in-memory fake provider strictly as a test double. That fake is neither authenticated nor rollback-resistant and is not a deployable provider. The protocol's `authenticated` method names are contractual requirements, not cryptographic verification performed by the orchestration module. A concrete adapter must independently authenticate provider records and guarantee linearizable CAS and rollback protection in a separate failure domain.
+
 
 ## Provider requirements
 
@@ -91,4 +96,4 @@ Do not connect checkpoint handling to node startup or describe anti-rollback as 
 
 ## Scope boundary
 
-This change adds only a provider-independent checkpoint record validator and its unit tests. It adds no provider, credentials, network service, startup gate, checkpoint writes, consensus behavior, canonical commit, anti-rollback guarantee, or production finality. MG-CHAIN remains an experimental local prototype.
+This change adds a provider-independent record validator, a provider protocol/orchestration adapter, and contract tests. It adds no concrete provider, credentials, network service, startup gate, automatic checkpoint writes, consensus behavior, canonical commit, anti-rollback guarantee, or production finality. MG-CHAIN remains an experimental local prototype.
