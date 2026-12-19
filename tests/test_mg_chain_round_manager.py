@@ -75,6 +75,32 @@ class RoundManagerTests(unittest.TestCase):
         self.assertEqual(result["lock_preserved"], before)
         self.assertFalse(result["unlocked"])
 
+    def test_conflicting_lock_reports_do_not_authorize_unlock_or_proposal(self):
+        block = "a" * 64
+        parent = "b" * 64
+        self.lock_store.apply_prevote_quorum(
+            self._prevotes(block, parent), height=10, round_number=0,
+            block_hash=block, parent_hash=parent)
+        before = self.lock_store.get_lock(10)
+
+        conflicting_reports = [
+            sign_round_change(
+                key, height=10, new_round=2,
+                lock={"round": 0,
+                      "block_hash": ("c" if index == 0 else "d") * 64,
+                      "parent_hash": parent},
+            )
+            for index, key in enumerate(self.keys[:3])
+        ]
+        result = self.manager.advance(
+            conflicting_reports, height=10, new_round=2)
+
+        self.assertEqual(self.lock_store.get_lock(10), before)
+        self.assertEqual(result["lock_preserved"], before)
+        self.assertFalse(result["unlocked"])
+        self.assertFalse(result["finalized"])
+        self.assertEqual(result["status"], "ROUND_ADVANCED_ONLY")
+
     def _prevotes(self, block, parent):
         from mg_chain_consensus_votes import PhaseVoteJournal
         votes = []
