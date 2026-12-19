@@ -70,7 +70,7 @@ class RoundChangeLockEvidenceTests(unittest.TestCase):
             messages, self.validators, height=21, new_round=4,
             lock_proofs_by_validator={
                 self.ids[0]: self._proof(self.a, 1),
-                self.ids[1]: self._proof(self.b, 2),
+                self.ids[1]: self._proof(self.b, 2, reporter_id=self.ids[1]),
             },
         )
         self.assertEqual(result["highest_lock"]["round"], 2)
@@ -112,7 +112,7 @@ class RoundChangeLockEvidenceTests(unittest.TestCase):
             messages, self.validators, height=21, new_round=4,
             lock_proofs_by_validator={
                 self.ids[0]: self._proof(self.a, 2),
-                self.ids[1]: self._proof(self.b, 2),
+                self.ids[1]: self._proof(self.b, 2, reporter_id=self.ids[1]),
             },
         )
         self.assertTrue(result["ambiguous"])
