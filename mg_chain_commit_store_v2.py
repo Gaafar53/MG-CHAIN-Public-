@@ -197,7 +197,7 @@ class V2CommitStore:
         return {
             "block": block, "state": state, "state_root": row[2],
             "prevotes": prevotes, "precommits": precommits,
-            "committed": True, "finalized": True,
+            "committed": True, "finalized": False,
         }
 
     def integrity_check(self):
