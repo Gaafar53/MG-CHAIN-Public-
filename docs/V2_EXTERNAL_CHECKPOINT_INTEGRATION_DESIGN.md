@@ -4,7 +4,7 @@
 
 ## Purpose
 
-The optional `expected_tip` input to `verify_trusted_recovery_v2` detects a locally valid SQLite history whose tip differs from an independently supplied checkpoint. It does not store, authenticate, advance, or recover that checkpoint.
+The optional `expected_tip` input to `verify_trusted_recovery_v2` now treats the external checkpoint as a required ancestor of the locally stored tip. It replays and verifies the full local history from trusted genesis, then checks that the block at the checkpoint height has the exact checkpoint hash. This supports validating a local extension left behind by a crash before external checkpoint advancement. It does not store, authenticate, or advance the checkpoint.
 
 This document defines requirements for a future checkpoint provider and the crash/recovery behavior that must be implemented and tested before the checkpoint is used as an operational trust gate.
 
@@ -52,7 +52,7 @@ Before implementation, define and independently review a protocol that guarantee
 - Concurrent writers cannot overwrite or silently replace one another's checkpoint.
 - A provider conflict, unavailable provider, or ambiguous result halts trusted operation; it never triggers an automatic downgrade or alternate-chain selection.
 
-The current `verify_trusted_recovery_v2(expected_tip=...)` checks equality between the database tip and the supplied checkpoint. It does not yet provide a verified-extension API for reconciling a database that is ahead of the checkpoint after a crash. That API and its trust semantics must be specified before implementing advancement.
+The current `verify_trusted_recovery_v2(expected_tip=...)` verifies that the supplied checkpoint is an ancestor of the database tip, including full block/certificate/state replay from genesis. It rejects a database behind the checkpoint and rejects a chain that diverges at the checkpoint height. A successful result reports `checkpoint_is_ancestor`, `checkpoint_height`, and `uncheckpointed_block_count`. This is evidence for a proposed extension only: a separate provider must still atomically compare-and-append the next authenticated checkpoint record. The verifier does not perform that append.
 
 ## Crash and recovery cases that must be tested
 
@@ -60,7 +60,7 @@ The current `verify_trusted_recovery_v2(expected_tip=...)` checks equality betwe
 |---|---|
 | Before local block commit | External checkpoint remains unchanged; no new trusted tip is reported. |
 | After local commit but before checkpoint append | Treat the local tip as uncheckpointed and fail closed. Recovery may proceed only through a separately specified, fully verified extension-reconciliation protocol. |
-| Checkpoint append succeeds, then process stops | On restart, require the local database to match the externally stored checkpoint; otherwise halt for recovery. |
+| Checkpoint append succeeds, then process stops | On restart, require the external checkpoint to be an ancestor of the fully verified local history. If the database is behind it or diverges at its height, halt. If it is ahead, treat the suffix as verified but not externally checkpointed until the provider confirms compare-and-append. |
 | Compare-and-append reports a sequence/hash conflict | Do not retry against a different tip automatically; fetch authenticated history and stop for explicit reconciliation. |
 | Provider is unavailable or returns malformed history | Do not fall back to local `get_tip()` as a trusted result. |
 | Database is restored to an older valid snapshot | Exact checkpoint comparison must reject the mismatch. |
