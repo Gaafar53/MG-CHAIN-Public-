@@ -71,6 +71,8 @@ A local test or certificate-verification result does not establish public-networ
 - [Protocol-v2 phase-certificate tests](tests/test_mg_chain_finality_v2.py)
 - [Protocol-v2 canonical commit store](mg_chain_commit_store_v2.py)
 - [Protocol-v2 commit-store tests](tests/test_mg_chain_commit_store_v2.py)
+- [Fail-closed public activation gate](mg_chain_activation.py)
+- [Activation gate tests](tests/test_mg_chain_activation.py)
 - [Durable candidate journal](mg_chain_store.py)
 - [Candidate storage tests](tests/test_mg_chain_store.py)
 - [Candidate storage design and limitations](docs/CANDIDATE_STORAGE.md)
