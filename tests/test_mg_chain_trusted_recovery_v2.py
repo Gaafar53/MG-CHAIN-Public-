@@ -1,0 +1,138 @@
+import base64
+import hashlib
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from mg_chain_commit_store_v2 import V2CommitStore
+from mg_chain_consensus_votes_v2 import validator_id_v2
+from mg_chain_crypto import NIST256p, SigningKey, util
+import mg_chain_consensus_votes_v2 as votes_v2
+from mg_chain_genesis_v2 import build_genesis_manifest, genesis_manifest_hash, genesis_state
+from mg_chain_state_v2 import build_block_v2
+from mg_chain_trusted_recovery_v2 import (
+    V2TrustedRecoveryError, verify_trusted_recovery_v2,
+)
+
+
+class V2TrustedRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = str(Path(self.temp.name) / "chain.sqlite3")
+        self.store = V2CommitStore(self.path)
+        self.keys = [
+            SigningKey.from_secret_exponent(i, curve=NIST256p)
+            for i in range(1, 5)
+        ]
+        self.validators = {
+            validator_id_v2(key.get_verifying_key().to_der()):
+            key.get_verifying_key().to_der()
+            for key in self.keys
+        }
+        self.manifest = build_genesis_manifest(
+            total_supply="1000",
+            allocations={"mg1-alice": "1000"},
+            validator_public_keys=self.validators,
+        )
+        self.genesis_hash = genesis_manifest_hash(self.manifest)
+        self.genesis = genesis_state(self.manifest)
+        self.block = build_block_v2(
+            height=1, parent_hash=self.genesis_hash,
+            proposer_id=next(iter(self.validators)), transactions=[],
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def votes(self, phase, round_number=0):
+        result = []
+        for key in self.keys[:3]:
+            identity = validator_id_v2(key.get_verifying_key().to_der())
+            vote = {
+                "network": "MG-CHAIN", "chain_id": 7737005,
+                "protocol_version": 2, "height": 1, "round": round_number,
+                "phase": phase, "block_hash": self.block["block_hash"],
+                "parent_hash": self.genesis_hash, "validator_id": identity,
+            }
+            vote["signature"] = base64.b64encode(key.sign(
+                votes_v2._payload(vote), hashfunc=hashlib.sha256,
+                sigencode=util.sigencode_der,
+            )).decode("ascii")
+            result.append(vote)
+        return result
+
+    def commit(self):
+        return self.store.commit_block_v2(
+            self.block, self.votes("PREVOTE"), self.votes("PRECOMMIT"),
+            self.validators, self.genesis, expected_height=1,
+            expected_parent_hash=self.genesis_hash, round_number=0,
+        )
+
+    def verify(self, expected_hash=None, validators=None):
+        return verify_trusted_recovery_v2(
+            self.store, trusted_genesis_manifest=self.manifest,
+            expected_genesis_hash=expected_hash or self.genesis_hash,
+            trusted_validator_public_keys=(
+                self.validators if validators is None else validators
+            ),
+        )
+
+    def test_recovery_replays_state_and_verifies_both_certificates(self):
+        self.commit()
+        result = self.verify()
+        self.assertTrue(result["trusted"])
+        self.assertTrue(result["cryptographic_certificates_verified"])
+        self.assertTrue(result["state_replay_verified"])
+        self.assertEqual(result["height"], 1)
+        self.assertFalse(result["finalized"])
+
+    def test_wrong_operator_pinned_genesis_hash_is_rejected(self):
+        self.commit()
+        with self.assertRaisesRegex(V2TrustedRecoveryError, "pinned hash"):
+            self.verify(expected_hash="f" * 64)
+
+    def test_validator_keys_must_match_pinned_genesis_manifest(self):
+        self.commit()
+        changed = dict(self.validators)
+        changed.pop(next(iter(changed)))
+        with self.assertRaisesRegex(V2TrustedRecoveryError, "exactly match"):
+            self.verify(validators=changed)
+
+    def test_tampered_stored_precommit_signature_is_rejected(self):
+        self.commit()
+        with sqlite3.connect(self.path) as db:
+            raw = db.execute(
+                "SELECT precommits_json FROM v2_blocks WHERE height=1"
+            ).fetchone()[0]
+            votes = json.loads(raw)
+            votes[0]["signature"] = base64.b64encode(b"not-a-valid-signature").decode("ascii")
+            db.execute(
+                "UPDATE v2_blocks SET precommits_json=? WHERE height=1",
+                (json.dumps(votes, sort_keys=True, separators=(",", ":")),),
+            )
+        with self.assertRaises(V2TrustedRecoveryError):
+            self.verify()
+
+    def test_nonzero_round_is_rejected_without_persisted_round_change_proof(self):
+        evidence = {
+            "valid": True, "height": 1, "new_round": 1,
+            "highest_lock": {
+                "round": 0, "block_hash": self.block["block_hash"],
+                "parent_hash": self.genesis_hash,
+            },
+            "ambiguous": False, "unlocked": False,
+        }
+        self.store.commit_block_v2(
+            self.block, self.votes("PREVOTE", 1), self.votes("PRECOMMIT", 1),
+            self.validators, self.genesis, expected_height=1,
+            expected_parent_hash=self.genesis_hash, round_number=1,
+            round_change_evidence=evidence,
+        )
+        with self.assertRaisesRegex(V2TrustedRecoveryError, "Non-zero-round"):
+            self.verify()
+
+
+if __name__ == "__main__":
+    unittest.main()
