@@ -31,6 +31,7 @@ class SignedEnvelopeBackend:
         self.force_mismatch = False
         self.force_conflict = False
         self.fail_read = False
+        self.raise_after_append = False
 
     @staticmethod
     def canonical(value):
@@ -91,6 +92,8 @@ class SignedEnvelopeBackend:
             signed_record["block_hash"] = "f" * 64
         envelope = self.sign_record(signed_record)
         self.current = envelope
+        if self.raise_after_append:
+            raise OSError('simulated lost append response')
         return envelope
 
 
@@ -290,6 +293,38 @@ class V2AuthenticatedCheckpointAdapterTests(unittest.TestCase):
                 expected_sequence=None, expected_record_hash=None,
                 next_record_bytes=self.backend.canonical(self.bootstrap),
             )
+
+
+    def test_lost_append_response_is_reconciled_without_retry(self):
+        self.backend.current = self.backend.sign_record(self.bootstrap)
+        candidate = self.next_record()
+        expected_hash = checkpoint_record_hash_v2(
+            self.bootstrap, expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        self.backend.raise_after_append = True
+        with self.assertRaisesRegex(
+            V2CheckpointProviderError, "reconcile its state"
+        ):
+            advance_checkpoint_v2(
+                self.adapter, candidate,
+                expected_chain_id=self.chain_id,
+                expected_genesis_hash=self.genesis_hash,
+            )
+
+        self.backend.raise_after_append = False
+        outcome = self.adapter.reconcile_append_outcome(
+            expected_sequence=0,
+            expected_record_hash=expected_hash,
+            next_record_bytes=self.backend.canonical(candidate),
+        )
+        self.assertEqual(outcome, self.adapter.ALREADY_APPENDED)
+        current = parse_checkpoint_record_json_v2(
+            self.adapter.read_current_authenticated(),
+            expected_chain_id=self.chain_id,
+            expected_genesis_hash=self.genesis_hash,
+        )
+        self.assertEqual(current, candidate)
 
 
 if __name__ == "__main__":
