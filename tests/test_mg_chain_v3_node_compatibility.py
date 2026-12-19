@@ -14,7 +14,9 @@ from mg_chain_consensus_votes_v3 import (
 from mg_chain_validator_transition_v3 import (
     build_validator_set_transition_v3, sign_validator_set_transition_v3,
 )
-from mg_chain_validator_transition_journal_v3 import (\n    V3TransitionJournalError, V3ValidatorTransitionJournal,\n)
+from mg_chain_validator_transition_journal_v3 import (
+    V3TransitionJournalError, V3ValidatorTransitionJournal,
+)
 from mg_chain_height_bound_certificate_v3 import (
     V3HeightCertificateError, verify_v3_phase_certificate_for_height,
 )
