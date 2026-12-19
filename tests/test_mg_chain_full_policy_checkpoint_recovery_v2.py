@@ -6,6 +6,7 @@ deterministic test fixtures and no production key material is created.
 """
 import base64
 import hashlib
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -319,6 +320,38 @@ class FullPolicyCheckpointRecoveryIntegrationTests(unittest.TestCase):
                 self.policy_store,
                 **kwargs,
             )
+
+
+    def test_restored_checkpoint_database_marks_local_suffix_unanchored(self):
+        self._advance_checkpoint(0, None)
+        snapshot_path = str(self.root / "checkpoint-bootstrap-snapshot.sqlite3")
+        shutil.copy2(self.checkpoint_path, snapshot_path)
+
+        self._commit_block()
+        self._advance_checkpoint(1, self.block["block_hash"])
+
+        # Simulate restoring an older, correctly signed SQLite checkpoint
+        # snapshot while leaving the chain database at height one.
+        shutil.copy2(snapshot_path, self.checkpoint_path)
+        restored_backend = self._new_backend()
+        restored_provider = self._new_provider(backend=restored_backend)
+
+        result = self._run_gate(provider=restored_provider)
+        recovery = result["checkpoint_recovery"]
+        self.assertTrue(recovery["trusted"])
+        self.assertTrue(recovery["external_checkpoint_authenticated"])
+        self.assertEqual(recovery["checkpoint_status"],
+                         "VERIFIED_EXTENSION_PENDING_EXTERNAL_APPEND")
+        self.assertEqual(recovery["uncheckpointed_block_count"], 1)
+        self.assertFalse(recovery["local_tip_externally_checkpointed"])
+        self.assertFalse(result["rollback_resistant"])
+        self.assertFalse(result["finalized"])
+        self.assertEqual(
+            restored_backend.verify_local_history()["tip_height"], 0,
+        )
+        self.assertFalse(
+            restored_backend.verify_local_history()["rollback_resistant"],
+        )
 
 
 if __name__ == "__main__":
