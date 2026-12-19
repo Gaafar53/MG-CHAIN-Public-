@@ -114,6 +114,9 @@ Keep the generated `.mg_chain_node_identity.pem` private. It is excluded by `.gi
 
 
 - [Protocol-v3 validator-set transition evidence verifier](mg_chain_validator_transition_v3.py)
+- [Protocol-v3 validator-set transition journal](mg_chain_validator_transition_journal_v3.py)
+- [Protocol-v3 validator-set transition journal tests](tests/test_mg_chain_validator_transition_journal_v3.py)
+- [Protocol-v3 transition journal trust model](docs/V3_VALIDATOR_SET_TRANSITION_JOURNAL.md)
 - [Protocol-v3 validator-set transition tests](tests/test_mg_chain_validator_transition_v3.py)
 - [Protocol-v3 validator-set epoch transition boundaries](docs/V3_VALIDATOR_SET_EPOCH_TRANSITIONS.md)
 
