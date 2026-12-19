@@ -5,6 +5,7 @@ destination round. It never clears or changes a block lock.
 """
 import base64
 import hashlib
+from contextlib import closing
 import json
 import sqlite3
 from pathlib import Path
@@ -175,7 +176,7 @@ class RoundChangeJournal:
             raise RoundChangeError("A durable database path is required")
         self.path = str(Path(path))
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""
