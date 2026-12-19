@@ -82,6 +82,10 @@ class BlockEnvelopeTests(unittest.TestCase):
                 self.block, expected_height=2, expected_parent_hash=self.parent
             )
 
+    def test_v1_rejects_one_whole_mg_as_base_unit_integer(self):
+        with self.assertRaisesRegex(BlockValidationError, "Transaction integer exceeds safe range"):
+            transaction_id("transfer", {"amount": 10 ** 18})
+
     def test_floating_point_payload_rejected(self):
         with self.assertRaisesRegex(BlockValidationError, "Floating-point"):
             transaction_id("transfer", {"amount": 1.25})
