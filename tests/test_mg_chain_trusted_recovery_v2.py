@@ -142,6 +142,26 @@ class V2TrustedRecoveryTests(unittest.TestCase):
         self.assertFalse(result["checkpoint_advance_required"])
         self.assertFalse(result["finalized"])
 
+    def test_published_genesis_fixture_is_accepted_as_explicit_trust_input(self):
+        fixture = json.loads(
+            Path(__file__).with_name("v2_genesis_manifest.json").read_text()
+        )
+        validators = {
+            identity: bytes.fromhex(encoded)
+            for identity, encoded in fixture["validators"].items()
+        }
+        result = verify_trusted_recovery_v2(
+            self.store,
+            trusted_genesis_manifest=fixture,
+            expected_genesis_hash=(
+                "5bc1332794746387f6a829d30b1bd47d414b9ab42131f87044ec78a1968a5150"
+            ),
+            trusted_validator_public_keys=validators,
+        )
+        self.assertEqual(result["height"], 0)
+        self.assertTrue(result["trusted"])
+        self.assertFalse(result["finalized"])
+
     def test_wrong_operator_pinned_genesis_hash_is_rejected(self):
         self.commit()
         with self.assertRaisesRegex(V2TrustedRecoveryError, "pinned hash"):
