@@ -1,3 +1,4 @@
+import sqlite3
 import os
 import tempfile
 import unittest
@@ -88,6 +89,26 @@ class V3SQLiteCommitStoreTests(unittest.TestCase):
         self.assertEqual(head["block_hash"], self.block["block_hash"])
         self.assertEqual(head["state"]["accounts"]["mg3-test-alice"]["balance"], "875")
         self.assertEqual(reopened.get_block(1), self.block)
+
+
+    def test_late_database_failure_rolls_back_block_and_head(self):
+        with sqlite3.connect(self.db_path) as db:
+            db.execute("""
+                CREATE TRIGGER fail_v3_head_update
+                BEFORE UPDATE ON v3_head
+                WHEN NEW.height = 1
+                BEGIN
+                    SELECT RAISE(ABORT, 'injected failure');
+                END
+            """)
+
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.commit()
+
+        head = self.store.read_head()
+        self.assertEqual(head["height"], 0)
+        self.assertEqual(head["block_hash"], self.parent_hash)
+        self.assertIsNone(self.store.get_block(1))
 
     def test_rejects_replay_after_tip_advanced(self):
         self.commit()
