@@ -18,7 +18,13 @@ Every future V2 network message MUST carry all of:
 
 A handshake MUST exchange supported versions and the locally configured active version. A peer with no mutually supported active version MUST be rejected; there is no implicit downgrade. A peer cannot activate V2 by advertising it.
 
-The current peer synchronization path remains V1-only. V2 network negotiation and synchronization are not implemented as an activated node path.
+The current peer synchronization path remains V1-only. The isolated
+`mg_chain_protocol_negotiation_v2.py` module now defines and tests a bounded
+`VERSION_HELLO` envelope containing supported versions and a locally configured
+active version. It rejects unsorted/duplicate versions, context mismatches,
+active-version disagreement, and implicit downgrade. It is not wired into node
+startup or the current V1 peer runtime; V2 network negotiation and
+synchronization remain unactivated.
 
 ## 3. Genesis manifest
 
