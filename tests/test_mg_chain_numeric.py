@@ -1,12 +1,38 @@
+import json
 import unittest
+from pathlib import Path
 
 from mg_chain_numeric import (
     UINT256_MAX, NumericEncodingError, encode_uint256, format_token_amount,
     parse_token_amount, parse_uint256,
 )
+from mg_chain_state_v2 import (
+    build_block_v2, execute_block_v2, state_root_v2, transaction_id_v2,
+)
 
 
 class NumericEncodingTests(unittest.TestCase):
+    def test_v2_cross_language_golden_vector(self):
+        vector = json.loads(Path(__file__).with_name("v2_golden_vector.json").read_text())
+        transaction = vector["transaction"]
+        block = vector["block"]
+        self.assertEqual(
+            transaction_id_v2(transaction["type"], transaction["payload"]),
+            vector["expected"]["transaction_id"],
+        )
+        self.assertEqual(state_root_v2(vector["state"]), vector["expected"]["pre_state_root"])
+        rebuilt = build_block_v2(
+            height=block["height"], parent_hash=block["parent_hash"],
+            proposer_id=block["proposer_id"], transactions=block["transactions"],
+        )
+        self.assertEqual(rebuilt["block_hash"], vector["expected"]["block_hash"])
+        result = execute_block_v2(
+            block, vector["state"], expected_height=block["height"],
+            expected_parent_hash=block["parent_hash"],
+        )
+        self.assertEqual(result["state"], vector["post_state"])
+        self.assertEqual(result["state_root"], vector["expected"]["post_state_root"])
+
     def test_uint256_round_trip(self):
         for value in (0, 1, 10**18, UINT256_MAX):
             self.assertEqual(parse_uint256(encode_uint256(value)), value)

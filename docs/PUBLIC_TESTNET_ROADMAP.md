@@ -62,6 +62,12 @@ Mainnet is a separate release decision. Require external protocol/security audit
 
 A standalone `mg_chain_numeric.py` module and unit tests now define a protocol-v2 candidate using canonical unsigned decimal strings for uint256 values and an 18-decimal MG amount parser. See [NUMERIC_ENCODING.md](NUMERIC_ENCODING.md). This helper is not yet integrated into the v1 transaction IDs, block hashes, state roots, or state engine. The existing v1 limitation remains until a versioned migration and cross-language vectors are complete.
 
+The repository now also contains a shared V2 transaction/block/state golden vector
+(`tests/v2_golden_vector.json`) verified independently by Python and JavaScript
+(`tests/v2_golden_vector.mjs`). This proves deterministic cross-language hashing
+for the isolated V2 prototype only; it does not activate V2 or close the migration
+and mainnet gates.
+
 ## Immediate next engineering tasks
 
 1. Keep the current loopback service private.

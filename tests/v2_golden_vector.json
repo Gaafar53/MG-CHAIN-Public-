@@ -1,0 +1,56 @@
+{
+  "protocol_version": 2,
+  "state": {
+    "accounts": {
+      "mg1-alice": {"balance": "100000000000000000000", "nonce": "0"},
+      "mg1-bob": {"balance": "0", "nonce": "0"}
+    },
+    "protocol_version": 2,
+    "total_supply": "100000000000000000000"
+  },
+  "transaction": {
+    "payload": {
+      "amount": "1000000000000000001",
+      "nonce": "1",
+      "recipient": "mg1-bob",
+      "sender": "mg1-alice"
+    },
+    "tx_id": "7f34334dc73aab8f85eeec7c81119fb0e3e44bc18b0f35584c03ef604384f50e",
+    "type": "transfer"
+  },
+  "block": {
+    "block_hash": "30cbf3a66b23286aa226bc0111a268a30537e3a22c71760a1f850ee55b3c2314",
+    "chain_id": 7737005,
+    "height": 1,
+    "network": "MG-CHAIN",
+    "parent_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "proposer_id": "mgp1-1111111111111111111111111111111111111111111111111111111111111111",
+    "protocol_version": 2,
+    "transactions": [
+      {
+        "payload": {
+          "amount": "1000000000000000001",
+          "nonce": "1",
+          "recipient": "mg1-bob",
+          "sender": "mg1-alice"
+        },
+        "tx_id": "7f34334dc73aab8f85eeec7c81119fb0e3e44bc18b0f35584c03ef604384f50e",
+        "type": "transfer"
+      }
+    ]
+  },
+  "post_state": {
+    "accounts": {
+      "mg1-alice": {"balance": "98999999999999999999", "nonce": "1"},
+      "mg1-bob": {"balance": "1000000000000000001", "nonce": "0"}
+    },
+    "protocol_version": 2,
+    "total_supply": "100000000000000000000"
+  },
+  "expected": {
+    "transaction_id": "7f34334dc73aab8f85eeec7c81119fb0e3e44bc18b0f35584c03ef604384f50e",
+    "block_hash": "30cbf3a66b23286aa226bc0111a268a30537e3a22c71760a1f850ee55b3c2314",
+    "pre_state_root": "a226dc8dedba63fc458ceaaf5c3e46e7589db84f8d9f032f6a824368bd9d2fff",
+    "post_state_root": "384f8ebdc8926fba009c6fedeffb81d9a4f9bad890c41e78a3956dc442af1936"
+  }
+}
