@@ -1,3 +1,4 @@
+import contextlib
 import base64
 import hashlib
 import json
@@ -176,7 +177,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
 
     def test_tampered_stored_precommit_signature_is_rejected(self):
         self.commit()
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             raw = db.execute(
                 "SELECT precommits_json FROM v2_blocks WHERE height=1"
             ).fetchone()[0]
@@ -209,7 +210,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
 
     def test_trusted_recovery_rejects_tampered_round_change_signature(self):
         self.commit_higher_round()
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             raw = db.execute(
                 "SELECT round_change_json FROM v2_blocks WHERE height=1"
             ).fetchone()[0]
@@ -236,7 +237,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
 
     def test_tampered_stored_prevote_signature_is_rejected(self):
         self.commit()
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             raw = db.execute(
                 "SELECT prevotes_json FROM v2_blocks WHERE height=1"
             ).fetchone()[0]
@@ -253,7 +254,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
 
     def test_duplicate_precommit_signer_is_rejected_on_recovery(self):
         self.commit()
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             raw = db.execute(
                 "SELECT precommits_json FROM v2_blocks WHERE height=1"
             ).fetchone()[0]
@@ -268,7 +269,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
 
     def test_missing_precommit_certificate_is_rejected_on_recovery(self):
         self.commit()
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             db.execute(
                 "UPDATE v2_blocks SET precommits_json='[]' WHERE height=1"
             )
@@ -277,7 +278,7 @@ class V2TrustedRecoveryTests(unittest.TestCase):
 
     def test_tampered_stored_state_is_rejected_on_recovery(self):
         self.commit()
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             raw = db.execute(
                 "SELECT state_json FROM v2_blocks WHERE height=1"
             ).fetchone()[0]

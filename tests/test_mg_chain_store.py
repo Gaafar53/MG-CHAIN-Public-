@@ -1,3 +1,4 @@
+import contextlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -77,7 +78,7 @@ class CandidateStoreTests(unittest.TestCase):
     def test_state_tampering_detected_on_recovery(self):
         self.store.save_candidate(self.block, self.candidate)
         import sqlite3
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             db.execute(
                 "UPDATE candidates SET state_json = ? WHERE block_hash = ?",
                 (b'{"accounts":{},"total_supply":0}', self.block["block_hash"]),

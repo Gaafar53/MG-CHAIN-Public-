@@ -4,6 +4,7 @@ Experimental protocol primitives only. This module does not open sockets,
 discover peers, run a validator, or provide production networking.
 """
 import asyncio
+from contextlib import closing
 import base64
 import hashlib
 import json
@@ -230,7 +231,7 @@ class ReplayGuard:
         self.path = str(Path(path))
         self.ttl_seconds = ttl_seconds
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""

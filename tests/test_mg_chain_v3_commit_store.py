@@ -1,3 +1,4 @@
+import contextlib
 import sqlite3
 import os
 import tempfile
@@ -92,7 +93,7 @@ class V3SQLiteCommitStoreTests(unittest.TestCase):
 
 
     def test_late_database_failure_rolls_back_block_and_head(self):
-        with sqlite3.connect(self.db_path) as db:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as db, db:
             db.execute("""
                 CREATE TRIGGER fail_v3_head_update
                 BEFORE UPDATE ON v3_head

@@ -133,16 +133,18 @@ class PeerTLSTransportTests(unittest.TestCase):
                     host="127.0.0.1", port=port, ssl=client_context,
                     server_hostname="localhost",
                 )
-                ssl_object = writer.get_extra_info("ssl_object")
-                server_der = ssl_object.getpeercert(binary_form=True)
-                observed["server_peer"] = verify_peer_certificate(
-                    server_der, server_pin
-                )
-                writer.write(b"MGOK")
-                await writer.drain()
-                self.assertEqual(await reader.readexactly(4), b"MGOK")
-                writer.close()
-                await writer.wait_closed()
+                try:
+                    ssl_object = writer.get_extra_info("ssl_object")
+                    server_der = ssl_object.getpeercert(binary_form=True)
+                    observed["server_peer"] = verify_peer_certificate(
+                        server_der, server_pin
+                    )
+                    writer.write(b"MGOK")
+                    await writer.drain()
+                    self.assertEqual(await reader.readexactly(4), b"MGOK")
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
             finally:
                 server.close()
                 await server.wait_closed()

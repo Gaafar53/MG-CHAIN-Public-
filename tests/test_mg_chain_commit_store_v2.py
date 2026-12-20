@@ -1,3 +1,4 @@
+import contextlib
 import base64
 import json
 import sqlite3
@@ -272,7 +273,7 @@ class V2CommitStoreTests(unittest.TestCase):
 
     def test_recovery_rejects_tampered_block_hash(self):
         self.commit()
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             block = json.loads(db.execute(
                 "SELECT block_json FROM v2_blocks WHERE height=1"
             ).fetchone()[0])
@@ -286,14 +287,14 @@ class V2CommitStoreTests(unittest.TestCase):
 
     def test_recovery_rejects_missing_tip_row(self):
         self.commit()
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             db.execute("DELETE FROM v2_tip WHERE singleton=1")
         with self.assertRaisesRegex(V2CommitStoreError, "without a canonical tip"):
             self.store.verify_recovery()
 
     def test_recovery_rejects_state_root_mismatch(self):
         self.commit()
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             db.execute(
                 "UPDATE v2_blocks SET state_root=? WHERE height=1",
                 ("f" * 64,),
@@ -304,7 +305,7 @@ class V2CommitStoreTests(unittest.TestCase):
     def test_recovery_rejects_parent_link_discontinuity(self):
         self.commit()
         self.commit_second(self.state)
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             db.execute(
                 "UPDATE v2_blocks SET parent_hash=? WHERE height=2",
                 ("c" * 64,),

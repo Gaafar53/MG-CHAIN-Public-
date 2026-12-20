@@ -1,3 +1,4 @@
+import contextlib
 import sqlite3
 import tempfile
 import unittest
@@ -107,7 +108,7 @@ class PeerSyncJournalTests(unittest.TestCase):
             [self.entry], self.validators, self.state,
             start_height=1, start_parent_hash=self.parent,
         )
-        with sqlite3.connect(self.path) as db:
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
             db.execute(
                 "UPDATE peer_sync_batches SET verified_state_json=? WHERE batch_id=?",
                 (b'{"tampered":true}', saved["batch_id"]),

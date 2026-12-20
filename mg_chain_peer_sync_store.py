@@ -139,7 +139,7 @@ class PeerSyncJournal:
         """Re-run every signature and state check after restart before reuse."""
         if not isinstance(batch_id, str) or len(batch_id) != 64:
             raise PeerSyncJournalError("Invalid batch identifier")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             row = db.execute("""
                 SELECT start_height, start_parent_hash, end_height,
                        last_block_hash, entries_json, verified_state_json
@@ -182,7 +182,7 @@ class PeerSyncJournal:
     def list_batches(self, limit=100):
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise PeerSyncJournalError("Limit must be an integer from 1 to 1000")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             rows = db.execute("""
                 SELECT batch_id, start_height, end_height, last_block_hash
                 FROM peer_sync_batches
@@ -195,7 +195,7 @@ class PeerSyncJournal:
         ]
 
     def integrity_check(self):
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             result = db.execute("PRAGMA integrity_check").fetchone()[0]
         if result != "ok":
             raise PeerSyncJournalError("SQLite integrity check failed")

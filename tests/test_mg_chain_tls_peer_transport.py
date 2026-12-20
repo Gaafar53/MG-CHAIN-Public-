@@ -22,9 +22,16 @@ from mg_chain_crypto import NIST256p, SigningKey
 
 class _EchoRuntime:
     async def _handle_connection(self, reader, writer):
-        data = await reader.readexactly(1)
-        writer.write(data + b"!")
-        await writer.drain()
+        try:
+            data = await reader.readexactly(1)
+            writer.write(data + b"!")
+            await writer.drain()
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
 
 
 class TLSPeerAdapterTests(unittest.TestCase):
@@ -72,11 +79,16 @@ class TLSPeerAdapterTests(unittest.TestCase):
                     server_hostname="localhost",
                     trusted_server_fingerprints=self.pins,
                 )
-                writer.write(b"M")
-                await writer.drain()
-                self.assertEqual(await reader.readexactly(2), b"M!")
-                writer.close()
-                await writer.wait_closed()
+                try:
+                    writer.write(b"M")
+                    await writer.drain()
+                    self.assertEqual(await reader.readexactly(2), b"M!")
+                finally:
+                    writer.close()
+                    try:
+                        await writer.wait_closed()
+                    except OSError:
+                        pass
             finally:
                 server.close()
                 await server.wait_closed()

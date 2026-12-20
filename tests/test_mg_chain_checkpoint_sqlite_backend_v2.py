@@ -1,3 +1,4 @@
+import contextlib
 import os
 import shutil
 import threading
@@ -99,7 +100,7 @@ class V2SQLiteSignedCheckpointBackendTests(unittest.TestCase):
 
     def test_update_and_delete_are_rejected_by_append_only_triggers(self):
         self.advance(self.bootstrap)
-        with sqlite3.connect(self.path) as connection:
+        with contextlib.closing(sqlite3.connect(self.path)) as connection, connection:
             with self.assertRaises(sqlite3.IntegrityError):
                 connection.execute(
                     "UPDATE checkpoint_records SET record_hash = ? WHERE sequence = 0",

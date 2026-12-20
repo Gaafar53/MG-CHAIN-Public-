@@ -5,6 +5,7 @@ rollback-resistant production database.
 """
 import json
 import sqlite3
+from contextlib import closing
 
 from mg_chain_genesis_v3 import (
     genesis_manifest_hash_v3, genesis_state_v3, validate_genesis_manifest_v3,
@@ -33,7 +34,7 @@ class V3SQLiteCommitStore:
         return connection
 
     def _initialize_schema(self):
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS v3_head (
                     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
