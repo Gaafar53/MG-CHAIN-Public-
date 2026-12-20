@@ -316,7 +316,7 @@ class PeerNodeRuntime:
         return "mgp1-" + hashlib.sha256(der).hexdigest()
 
 
-async def _negotiate_client_version(reader, writer, version_negotiation, timeout):
+async def negotiate_client_version(reader, writer, version_negotiation, timeout):
     if version_negotiation is None:
         return None
     try:
@@ -367,7 +367,7 @@ async def ping_peer(
         ack = await asyncio.wait_for(
             read_frame(reader), timeout=float(timeout))
         verify_ack(hello, challenge, ack, trusted_servers)
-        negotiated_version = await _negotiate_client_version(
+        negotiated_version = await negotiate_client_version(
             reader, writer, version_negotiation, timeout)
         await asyncio.wait_for(
             write_frame(writer, {"type": "PING"}), timeout=float(timeout))
@@ -420,7 +420,7 @@ async def request_block_batch(
         await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
         ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
         verify_ack(hello, challenge, ack, trusted_servers)
-        negotiated_version = await _negotiate_client_version(
+        negotiated_version = await negotiate_client_version(
             reader, writer, version_negotiation, timeout)
         await asyncio.wait_for(write_frame(writer, {
             "type": "SYNC_REQUEST", "from_height": from_height,
@@ -485,7 +485,7 @@ async def send_phase_vote(
         await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
         ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
         verify_ack(hello, challenge, ack, trusted_servers)
-        negotiated_version = await _negotiate_client_version(
+        negotiated_version = await negotiate_client_version(
             reader, writer, version_negotiation, timeout)
         await asyncio.wait_for(write_frame(writer, {
             "type": "PHASE_VOTE", "vote": vote,

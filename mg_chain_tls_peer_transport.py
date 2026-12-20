@@ -16,6 +16,7 @@ from mg_chain_peer_protocol import (
     PeerProtocolError, create_hello, verify_challenge, create_auth,
     verify_ack, read_frame, write_frame,
 )
+from mg_chain_peer_runtime import negotiate_client_version
 
 
 class TLSPeerTransportError(RuntimeError):
@@ -132,7 +133,8 @@ async def open_tls_peer_connection(
 
 async def ping_tls_peer(
     host, port, *, signing_key, trusted_servers, ssl_context,
-    server_hostname, trusted_server_fingerprints, timeout=5,
+    server_hostname, trusted_server_fingerprints, version_negotiation=None,
+    timeout=5,
 ):
     """Perform TLS pinning and the signed MG peer handshake before PING."""
     reader = writer = None
@@ -156,6 +158,8 @@ async def ping_tls_peer(
         await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
         ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
         verify_ack(hello, challenge, ack, trusted_servers)
+        negotiated_version = await negotiate_client_version(
+            reader, writer, version_negotiation, timeout)
         await asyncio.wait_for(
             write_frame(writer, {"type": "PING"}), timeout=float(timeout)
         )
@@ -167,6 +171,8 @@ async def ping_tls_peer(
             "server_peer_id": challenge["server_peer_id"],
             "ping": "PONG",
             "transport": "TLS1.3_LOOPBACK_ONLY",
+            **({"protocol_version": negotiated_version}
+               if negotiated_version is not None else {}),
         }
     except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
         raise TLSPeerTransportError(
@@ -185,7 +191,7 @@ async def ping_tls_peer(
 async def request_tls_block_batch(
     host, port, *, signing_key, trusted_servers, ssl_context,
     server_hostname, trusted_server_fingerprints, from_height,
-    max_blocks=32, timeout=5,
+    max_blocks=32, version_negotiation=None, timeout=5,
 ):
     """Fetch a bounded batch over pinned TLS; entries remain untrusted."""
     host = _loopback(host)
@@ -219,6 +225,8 @@ async def request_tls_block_batch(
         await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
         ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
         verify_ack(hello, challenge, ack, trusted_servers)
+        negotiated_version = await negotiate_client_version(
+            reader, writer, version_negotiation, timeout)
         await asyncio.wait_for(write_frame(writer, {
             "type": "SYNC_REQUEST",
             "from_height": from_height,
@@ -247,6 +255,8 @@ async def request_tls_block_batch(
             "validated": False,
             "committed": False,
             "finalized": False,
+            **({"protocol_version": negotiated_version}
+               if negotiated_version is not None else {}),
         }
     except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
         raise TLSPeerTransportError(
@@ -264,7 +274,8 @@ async def request_tls_block_batch(
 async def fetch_and_validate_tls_block_batch(
     host, port, *, signing_key, trusted_servers, ssl_context,
     server_hostname, trusted_server_fingerprints, validator_public_keys,
-    parent_state, start_height, start_parent_hash, max_blocks=32, timeout=5,
+    parent_state, start_height, start_parent_hash, max_blocks=32,
+    version_negotiation=None, timeout=5,
 ):
     """Fetch over pinned TLS, then verify quorum, continuity, and execution.
 
@@ -278,7 +289,8 @@ async def fetch_and_validate_tls_block_batch(
         trusted_servers=trusted_servers, ssl_context=ssl_context,
         server_hostname=server_hostname,
         trusted_server_fingerprints=trusted_server_fingerprints,
-        from_height=start_height, max_blocks=max_blocks, timeout=timeout,
+        from_height=start_height, max_blocks=max_blocks,
+        version_negotiation=version_negotiation, timeout=timeout,
     )
     try:
         validation = validate_block_batch(

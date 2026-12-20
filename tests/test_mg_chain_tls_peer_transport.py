@@ -166,6 +166,7 @@ class TLSPeerAdapterTests(unittest.TestCase):
                 signing_key=server_key,
                 trusted_peers={client_id: client_signing_key.get_verifying_key().to_der()},
                 replay_guard=ReplayGuard(str(Path(self.tmp.name) / "replay.sqlite")),
+                version_negotiation={"active_version": 2, "supported_versions": [1, 2]},
                 sync_provider=lambda start, limit: sync_entries[
                     max(0, start - 7):max(0, start - 7) + limit
                 ],
@@ -183,6 +184,7 @@ class TLSPeerAdapterTests(unittest.TestCase):
                     ssl_context=client_context,
                     server_hostname="localhost",
                     trusted_server_fingerprints=server_pins,
+                    version_negotiation={"active_version": 2, "supported_versions": [1, 2]},
                 )
                 self.assertTrue(result["authenticated"])
                 self.assertEqual(result["server_peer_id"], server_id)
@@ -197,6 +199,7 @@ class TLSPeerAdapterTests(unittest.TestCase):
                     trusted_server_fingerprints=server_pins,
                     from_height=7,
                     max_blocks=2,
+                    version_negotiation={"active_version": 2, "supported_versions": [1, 2]},
                 )
                 self.assertTrue(sync_result["authenticated"])
                 self.assertEqual(sync_result["transport"], "TLS1.3_LOOPBACK_ONLY")
@@ -255,6 +258,7 @@ class TLSPeerAdapterTests(unittest.TestCase):
                     start_height=7,
                     start_parent_hash=parent_hash,
                     max_blocks=1,
+                    version_negotiation={"active_version": 2, "supported_versions": [1, 2]},
                 )
                 self.assertTrue(validated["validated"])
                 self.assertEqual(validated["validation"]["blocks_verified"], 1)
