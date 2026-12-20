@@ -10,6 +10,9 @@ import inspect
 import json
 from mg_chain_peer_protocol import MAX_FRAME_BYTES
 from mg_chain_peer_limits_v2 import V2PeerAdmissionError
+from mg_chain_protocol_negotiation_v2 import (
+    VersionNegotiationError, create_version_hello, negotiate_version,
+)
 
 from mg_chain_peer_protocol import (
     PeerProtocolError, ReplayGuard, create_hello, verify_hello,
@@ -40,6 +43,7 @@ class PeerNodeRuntime:
         max_connections=8, handshake_timeout=5, idle_timeout=15,
         sync_provider=None, vote_handler=None, received_vote_store=None,
         validator_public_keys=None, admission_controller=None,
+        version_negotiation=None,
     ):
         if type(max_connections) is not int or not 1 <= max_connections <= 32:
             raise PeerRuntimeError("max_connections must be between 1 and 32")
@@ -62,6 +66,23 @@ class PeerNodeRuntime:
         ):
             raise PeerRuntimeError("admission_controller has an invalid interface")
         self.admission_controller = admission_controller
+        if version_negotiation is not None:
+            if (not isinstance(version_negotiation, dict)
+                    or set(version_negotiation) != {
+                        "active_version", "supported_versions"
+                    }):
+                raise PeerRuntimeError(
+                    "version_negotiation must define active_version and supported_versions"
+                )
+            try:
+                self.version_negotiation = create_version_hello(
+                    active_version=version_negotiation["active_version"],
+                    supported_versions=version_negotiation["supported_versions"],
+                )
+            except VersionNegotiationError as error:
+                raise PeerRuntimeError("Invalid version_negotiation configuration") from error
+        else:
+            self.version_negotiation = None
         if sync_provider is not None and not callable(sync_provider):
             raise PeerRuntimeError("sync_provider must be callable")
         if vote_handler is not None and not callable(vote_handler):
@@ -167,6 +188,26 @@ class PeerNodeRuntime:
         ack = create_ack(self.signing_key, hello, challenge, auth)
         await asyncio.wait_for(
             write_frame(writer, ack), timeout=self.handshake_timeout)
+
+        if self.version_negotiation is not None:
+            try:
+                remote_version_hello = await asyncio.wait_for(
+                    read_frame(reader), timeout=self.handshake_timeout
+                )
+                negotiated = negotiate_version(
+                    local_active_version=self.version_negotiation["active_version"],
+                    local_supported_versions=self.version_negotiation["supported_versions"],
+                    remote_message=remote_version_hello,
+                )
+            except VersionNegotiationError as error:
+                raise PeerProtocolError("Peer version negotiation rejected") from error
+            await asyncio.wait_for(write_frame(writer, {
+                "type": "VERSION_ACK",
+                "network": negotiated["network"],
+                "chain_id": negotiated["chain_id"],
+                "protocol_version": negotiated["protocol_version"],
+                "status": "NEGOTIATED",
+            }), timeout=self.handshake_timeout)
 
         while not self._closed:
             message = await asyncio.wait_for(

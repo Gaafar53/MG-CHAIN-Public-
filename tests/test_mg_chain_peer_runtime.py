@@ -74,6 +74,75 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["ping"], "PONG")
         self.assertEqual(result["transport"], "LOOPBACK_ONLY")
 
+    async def test_opt_in_version_negotiation_precedes_application_messages(self):
+        from mg_chain_peer_protocol import (
+            create_auth, create_challenge, create_hello, read_frame,
+            verify_ack, write_frame,
+        )
+        from mg_chain_protocol_negotiation_v2 import create_version_hello
+
+        runtime = PeerNodeRuntime(
+            signing_key=self.server,
+            trusted_peers=self.trusted,
+            replay_guard=ReplayGuard(str(Path(self.tmp.name) / "version-replay.sqlite")),
+            version_negotiation={"active_version": 2, "supported_versions": [1, 2]},
+        )
+        host, port = await runtime.start()
+        try:
+            reader, writer = await asyncio.open_connection(host, port)
+            hello = create_hello(self.client)
+            await write_frame(writer, hello)
+            challenge = await read_frame(reader)
+            from mg_chain_peer_protocol import verify_challenge
+            verify_challenge(hello, challenge, {self.server_id: self.server_der})
+            await write_frame(writer, create_auth(self.client, hello, challenge))
+            verify_ack(
+                hello, challenge, await read_frame(reader),
+                {self.server_id: self.server_der},
+            )
+            await write_frame(writer, create_version_hello(
+                active_version=2, supported_versions=[1, 2],
+            ))
+            version_ack = await read_frame(reader)
+            self.assertEqual(version_ack["type"], "VERSION_ACK")
+            self.assertEqual(version_ack["protocol_version"], 2)
+            await write_frame(writer, {"type": "PING"})
+            self.assertEqual((await read_frame(reader))["type"], "PONG")
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            await runtime.close()
+
+    async def test_opt_in_version_negotiation_rejects_remote_downgrade(self):
+        from mg_chain_peer_protocol import (
+            create_auth, create_challenge, create_hello, read_frame,
+            PeerProtocolError, verify_challenge, verify_ack, write_frame,
+        )
+        from mg_chain_protocol_negotiation_v2 import create_version_hello
+
+        runtime = PeerNodeRuntime(
+            signing_key=self.server,
+            trusted_peers=self.trusted,
+            replay_guard=ReplayGuard(str(Path(self.tmp.name) / "downgrade-replay.sqlite")),
+            version_negotiation={"active_version": 2, "supported_versions": [1, 2]},
+        )
+        host, port = await runtime.start()
+        try:
+            reader, writer = await asyncio.open_connection(host, port)
+            hello = create_hello(self.client)
+            await write_frame(writer, hello)
+            challenge = await read_frame(reader)
+            verify_challenge(hello, challenge, {self.server_id: self.server_der})
+            await write_frame(writer, create_auth(self.client, hello, challenge))
+            verify_ack(hello, challenge, await read_frame(reader), {self.server_id: self.server_der})
+            await write_frame(writer, create_version_hello(active_version=1, supported_versions=[1, 2]))
+            with self.assertRaises((PeerProtocolError, asyncio.IncompleteReadError, ConnectionError)):
+                await asyncio.wait_for(read_frame(reader), timeout=2)
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            await runtime.close()
+
     async def test_status_request_returns_only_read_only_metadata(self):
         import asyncio
         from mg_chain_peer_protocol import (
