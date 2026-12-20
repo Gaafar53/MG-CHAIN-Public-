@@ -9,6 +9,7 @@ import ipaddress
 import inspect
 import json
 from mg_chain_peer_protocol import MAX_FRAME_BYTES
+from mg_chain_peer_limits_v2 import V2PeerAdmissionError
 
 from mg_chain_peer_protocol import (
     PeerProtocolError, ReplayGuard, create_hello, verify_hello,
@@ -38,7 +39,7 @@ class PeerNodeRuntime:
         self, *, signing_key, trusted_peers, replay_guard,
         max_connections=8, handshake_timeout=5, idle_timeout=15,
         sync_provider=None, vote_handler=None, received_vote_store=None,
-        validator_public_keys=None,
+        validator_public_keys=None, admission_controller=None,
     ):
         if type(max_connections) is not int or not 1 <= max_connections <= 32:
             raise PeerRuntimeError("max_connections must be between 1 and 32")
@@ -55,6 +56,12 @@ class PeerNodeRuntime:
         self.sync_provider = sync_provider
         self.vote_handler = vote_handler
         self.received_vote_store = received_vote_store
+        if admission_controller is not None and not all(
+            callable(getattr(admission_controller, name, None))
+            for name in ("acquire_connection", "release_connection", "allow_message")
+        ):
+            raise PeerRuntimeError("admission_controller has an invalid interface")
+        self.admission_controller = admission_controller
         if sync_provider is not None and not callable(sync_provider):
             raise PeerRuntimeError("sync_provider must be callable")
         if vote_handler is not None and not callable(vote_handler):
@@ -127,6 +134,9 @@ class PeerNodeRuntime:
                 asyncio.IncompleteReadError, ConnectionError, OSError):
             pass
         finally:
+            admission_peer_id = getattr(writer, "mg_admission_peer_id", None)
+            if self.admission_controller is not None and admission_peer_id is not None:
+                self.admission_controller.release_connection(admission_peer_id)
             self._active -= 1
             writer.close()
             try:
@@ -141,6 +151,12 @@ class PeerNodeRuntime:
         tls_peer_id = getattr(writer, "mg_tls_peer_id", None)
         if tls_peer_id is not None and tls_peer_id != peer_id:
             raise PeerProtocolError("TLS certificate identity does not match signed peer identity")
+        if self.admission_controller is not None:
+            try:
+                self.admission_controller.acquire_connection(peer_id)
+            except V2PeerAdmissionError as error:
+                raise PeerProtocolError("Peer connection admission rejected") from error
+            writer.mg_admission_peer_id = peer_id
         challenge = create_challenge(hello, self.signing_key)
         await asyncio.wait_for(
             write_frame(writer, challenge), timeout=self.handshake_timeout)
@@ -155,6 +171,11 @@ class PeerNodeRuntime:
         while not self._closed:
             message = await asyncio.wait_for(
                 read_frame(reader), timeout=self.idle_timeout)
+            if self.admission_controller is not None:
+                try:
+                    self.admission_controller.allow_message(peer_id)
+                except V2PeerAdmissionError as error:
+                    raise PeerProtocolError("Peer message admission rejected") from error
             if message == {"type": "PING"}:
                 response = {"type": "PONG"}
             elif message == {"type": "STATUS"}:
