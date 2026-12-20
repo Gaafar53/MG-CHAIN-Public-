@@ -72,6 +72,18 @@ class PeerTLSTransportTests(unittest.TestCase):
         with self.assertRaisesRegex(PeerTLSConfigError, "not trusted"):
             verify_peer_certificate(self.der, {"0" * 64: self.peer_id})
 
+    def test_revoked_certificate_is_rejected_even_when_pinned(self):
+        with self.assertRaisesRegex(PeerTLSConfigError, "revoked"):
+            verify_peer_certificate(
+                self.der, {self.fingerprint: self.peer_id}, {self.fingerprint}
+            )
+
+    def test_malformed_revocation_set_is_rejected(self):
+        with self.assertRaises(PeerTLSConfigError):
+            verify_peer_certificate(
+                self.der, {self.fingerprint: self.peer_id}, {"not-a-fingerprint"}
+            )
+
     def test_empty_or_malformed_allowlist_is_rejected(self):
         with self.assertRaises(PeerTLSConfigError):
             verify_peer_certificate(self.der, {})

@@ -50,7 +50,8 @@ def _validate_handler(runtime):
 
 async def start_tls_peer_server(
     runtime, *, ssl_context, trusted_client_fingerprints,
-    host="127.0.0.1", port=0, handshake_timeout=5,
+    revoked_client_fingerprints=None, host="127.0.0.1", port=0,
+    handshake_timeout=5,
 ):
     """Start a loopback TLS listener and pin the client cert before app frames."""
     host = _loopback(host)
@@ -68,7 +69,9 @@ async def start_tls_peer_server(
             if tls_object is None:
                 raise TLSPeerTransportError("TLS is required; plaintext is rejected")
             cert_der = tls_object.getpeercert(binary_form=True)
-            tls_peer_id = verify_peer_certificate(cert_der, trusted_client_fingerprints)
+            tls_peer_id = verify_peer_certificate(
+                cert_der, trusted_client_fingerprints, revoked_client_fingerprints
+            )
             writer.mg_tls_peer_id = tls_peer_id
         except (PeerTLSConfigError, TLSPeerTransportError):
             writer.close()
@@ -92,7 +95,7 @@ async def start_tls_peer_server(
 
 async def open_tls_peer_connection(
     host, port, *, ssl_context, server_hostname,
-    trusted_server_fingerprints, timeout=5,
+    trusted_server_fingerprints, revoked_server_fingerprints=None, timeout=5,
 ):
     """Open a pinned TLS connection to a loopback peer; caller runs app handshake."""
     host = _loopback(host)
@@ -118,7 +121,9 @@ async def open_tls_peer_connection(
         if tls_object is None:
             raise TLSPeerTransportError("TLS is required; plaintext is rejected")
         cert_der = tls_object.getpeercert(binary_form=True)
-        tls_peer_id = verify_peer_certificate(cert_der, trusted_server_fingerprints)
+        tls_peer_id = verify_peer_certificate(
+            cert_der, trusted_server_fingerprints, revoked_server_fingerprints
+        )
         writer.mg_tls_peer_id = tls_peer_id
         return reader, writer
     except (asyncio.TimeoutError, OSError, PeerTLSConfigError) as error:
@@ -134,7 +139,7 @@ async def open_tls_peer_connection(
 async def ping_tls_peer(
     host, port, *, signing_key, trusted_servers, ssl_context,
     server_hostname, trusted_server_fingerprints, version_negotiation=None,
-    timeout=5,
+    revoked_server_fingerprints=None, timeout=5,
 ):
     """Perform TLS pinning and the signed MG peer handshake before PING."""
     reader = writer = None
@@ -143,6 +148,7 @@ async def ping_tls_peer(
             host, port, ssl_context=ssl_context,
             server_hostname=server_hostname,
             trusted_server_fingerprints=trusted_server_fingerprints,
+            revoked_server_fingerprints=revoked_server_fingerprints,
             timeout=timeout,
         )
         hello = create_hello(signing_key)
@@ -191,7 +197,8 @@ async def ping_tls_peer(
 async def request_tls_block_batch(
     host, port, *, signing_key, trusted_servers, ssl_context,
     server_hostname, trusted_server_fingerprints, from_height,
-    max_blocks=32, version_negotiation=None, timeout=5,
+    max_blocks=32, version_negotiation=None,
+    revoked_server_fingerprints=None, timeout=5,
 ):
     """Fetch a bounded batch over pinned TLS; entries remain untrusted."""
     host = _loopback(host)
@@ -210,6 +217,7 @@ async def request_tls_block_batch(
             host, port, ssl_context=ssl_context,
             server_hostname=server_hostname,
             trusted_server_fingerprints=trusted_server_fingerprints,
+            revoked_server_fingerprints=revoked_server_fingerprints,
             timeout=timeout,
         )
         hello = create_hello(signing_key)
@@ -275,7 +283,7 @@ async def fetch_and_validate_tls_block_batch(
     host, port, *, signing_key, trusted_servers, ssl_context,
     server_hostname, trusted_server_fingerprints, validator_public_keys,
     parent_state, start_height, start_parent_hash, max_blocks=32,
-    version_negotiation=None, timeout=5,
+    version_negotiation=None, revoked_server_fingerprints=None, timeout=5,
 ):
     """Fetch over pinned TLS, then verify quorum, continuity, and execution.
 
@@ -290,7 +298,9 @@ async def fetch_and_validate_tls_block_batch(
         server_hostname=server_hostname,
         trusted_server_fingerprints=trusted_server_fingerprints,
         from_height=start_height, max_blocks=max_blocks,
-        version_negotiation=version_negotiation, timeout=timeout,
+        version_negotiation=version_negotiation,
+        revoked_server_fingerprints=revoked_server_fingerprints,
+        timeout=timeout,
     )
     try:
         validation = validate_block_batch(

@@ -51,7 +51,7 @@ def create_client_context(*, certfile, keyfile, server_ca_file):
     return context
 
 
-def verify_peer_certificate(cert_der, trusted_fingerprints):
+def verify_peer_certificate(cert_der, trusted_fingerprints, revoked_fingerprints=None):
     """Return the pinned MG peer ID for a DER certificate, failing closed.
 
     trusted_fingerprints is an operator-managed mapping:
@@ -64,6 +64,13 @@ def verify_peer_certificate(cert_der, trusted_fingerprints):
         raise PeerTLSConfigError("A peer TLS certificate is required")
     if not isinstance(trusted_fingerprints, dict) or not trusted_fingerprints:
         raise PeerTLSConfigError("An explicit TLS peer fingerprint allowlist is required")
+    if revoked_fingerprints is None:
+        revoked_fingerprints = set()
+    if (not isinstance(revoked_fingerprints, (set, frozenset, list, tuple))
+            or any(not isinstance(value, str)
+                   or not _FINGERPRINT_RE.fullmatch(value)
+                   for value in revoked_fingerprints)):
+        raise PeerTLSConfigError("Malformed TLS revoked-fingerprint set")
     for fingerprint, peer_id in trusted_fingerprints.items():
         if (not isinstance(fingerprint, str)
                 or not _FINGERPRINT_RE.fullmatch(fingerprint)
@@ -71,6 +78,8 @@ def verify_peer_certificate(cert_der, trusted_fingerprints):
                 or not peer_id.startswith("mgp1-")):
             raise PeerTLSConfigError("Malformed TLS peer fingerprint allowlist")
     fingerprint = hashlib.sha256(cert_der).hexdigest()
+    if fingerprint in revoked_fingerprints:
+        raise PeerTLSConfigError("TLS certificate fingerprint is revoked")
     peer_id = trusted_fingerprints.get(fingerprint)
     if peer_id is None:
         raise PeerTLSConfigError("TLS certificate fingerprint is not trusted")
