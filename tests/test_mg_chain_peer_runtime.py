@@ -143,6 +143,25 @@ class PeerRuntimeTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await runtime.close()
 
+    async def test_client_helper_negotiates_before_ping(self):
+        runtime = PeerNodeRuntime(
+            signing_key=self.server,
+            trusted_peers=self.trusted,
+            replay_guard=ReplayGuard(str(Path(self.tmp.name) / "client-version-replay.sqlite")),
+            version_negotiation={"active_version": 2, "supported_versions": [1, 2]},
+        )
+        host, port = await runtime.start()
+        try:
+            result = await ping_peer(
+                host, port, signing_key=self.client,
+                trusted_servers={self.server_id: self.server_der},
+                version_negotiation={"active_version": 2, "supported_versions": [1, 2]},
+            )
+            self.assertEqual(result["protocol_version"], 2)
+            self.assertEqual(result["ping"], "PONG")
+        finally:
+            await runtime.close()
+
     async def test_status_request_returns_only_read_only_metadata(self):
         import asyncio
         from mg_chain_peer_protocol import (

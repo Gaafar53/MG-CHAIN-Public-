@@ -316,8 +316,34 @@ class PeerNodeRuntime:
         return "mgp1-" + hashlib.sha256(der).hexdigest()
 
 
+async def _negotiate_client_version(reader, writer, version_negotiation, timeout):
+    if version_negotiation is None:
+        return None
+    try:
+        hello = create_version_hello(
+            active_version=version_negotiation["active_version"],
+            supported_versions=version_negotiation["supported_versions"],
+        )
+        await asyncio.wait_for(write_frame(writer, hello), timeout=float(timeout))
+        ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
+    except (KeyError, TypeError, VersionNegotiationError) as error:
+        raise PeerProtocolError("Invalid local version-negotiation configuration") from error
+    if (not isinstance(ack, dict)
+            or set(ack) != {
+                "type", "network", "chain_id", "protocol_version", "status"
+            }
+            or ack["type"] != "VERSION_ACK"
+            or ack["network"] != "MG-CHAIN"
+            or type(ack["chain_id"]) is not int or ack["chain_id"] != 7737005
+            or ack["protocol_version"] != hello["active_version"]
+            or ack["status"] != "NEGOTIATED"):
+        raise PeerProtocolError("Peer returned an invalid version acknowledgement")
+    return ack["protocol_version"]
+
+
 async def ping_peer(
-    host, port, *, signing_key, trusted_servers, timeout=5,
+    host, port, *, signing_key, trusted_servers, version_negotiation=None,
+    timeout=5,
 ):
     """Connect to a loopback test node, authenticate, then send one PING."""
     host = _loopback_address(host)
@@ -341,6 +367,8 @@ async def ping_peer(
         ack = await asyncio.wait_for(
             read_frame(reader), timeout=float(timeout))
         verify_ack(hello, challenge, ack, trusted_servers)
+        negotiated_version = await _negotiate_client_version(
+            reader, writer, version_negotiation, timeout)
         await asyncio.wait_for(
             write_frame(writer, {"type": "PING"}), timeout=float(timeout))
         pong = await asyncio.wait_for(
@@ -352,6 +380,8 @@ async def ping_peer(
             "server_peer_id": challenge["server_peer_id"],
             "ping": "PONG",
             "transport": "LOOPBACK_ONLY",
+            **({"protocol_version": negotiated_version}
+               if negotiated_version is not None else {}),
         }
     except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
         raise PeerRuntimeError("Peer connection or authentication failed") from error
@@ -366,7 +396,7 @@ async def ping_peer(
 
 async def request_block_batch(
     host, port, *, signing_key, trusted_servers, from_height,
-    max_blocks=32, timeout=5,
+    max_blocks=32, version_negotiation=None, timeout=5,
 ):
     """Fetch a bounded batch; entries remain untrusted until locally validated."""
     host = _loopback_address(host)
@@ -390,6 +420,8 @@ async def request_block_batch(
         await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
         ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
         verify_ack(hello, challenge, ack, trusted_servers)
+        negotiated_version = await _negotiate_client_version(
+            reader, writer, version_negotiation, timeout)
         await asyncio.wait_for(write_frame(writer, {
             "type": "SYNC_REQUEST", "from_height": from_height,
             "max_blocks": max_blocks,
@@ -410,6 +442,8 @@ async def request_block_batch(
             "from_height": from_height,
             "entries": response["entries"],
             "validated": False,
+            **({"protocol_version": negotiated_version}
+               if negotiated_version is not None else {}),
         }
     except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
         raise PeerRuntimeError("Peer synchronization request failed") from error
@@ -423,7 +457,8 @@ async def request_block_batch(
 
 
 async def send_phase_vote(
-    host, port, vote, *, signing_key, trusted_servers, timeout=5,
+    host, port, vote, *, signing_key, trusted_servers,
+    version_negotiation=None, timeout=5,
 ):
     """Relay one signed phase vote to an authenticated loopback peer.
 
@@ -450,6 +485,8 @@ async def send_phase_vote(
         await asyncio.wait_for(write_frame(writer, auth), timeout=float(timeout))
         ack = await asyncio.wait_for(read_frame(reader), timeout=float(timeout))
         verify_ack(hello, challenge, ack, trusted_servers)
+        negotiated_version = await _negotiate_client_version(
+            reader, writer, version_negotiation, timeout)
         await asyncio.wait_for(write_frame(writer, {
             "type": "PHASE_VOTE", "vote": vote,
         }), timeout=float(timeout))
@@ -477,6 +514,8 @@ async def send_phase_vote(
             "quorum_required": response["quorum_required"],
             "quorum_reached": response["quorum_reached"],
             "finalized": False,
+            **({"protocol_version": negotiated_version}
+               if negotiated_version is not None else {}),
         }
     except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
         raise PeerRuntimeError("Peer phase-vote relay failed") from error
