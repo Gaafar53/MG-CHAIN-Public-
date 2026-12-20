@@ -1,5 +1,7 @@
 import copy
+import json
 import unittest
+from pathlib import Path
 
 from mg_chain_crypto import NIST256p, SigningKey
 
@@ -33,6 +35,16 @@ def manifest():
 
 
 class V2GenesisManifestTests(unittest.TestCase):
+    def test_shared_manifest_fixture_matches_published_hash(self):
+        fixture = json.loads(
+            Path(__file__).with_name("v2_genesis_manifest.json").read_text()
+        )
+        self.assertTrue(validate_genesis_manifest(fixture))
+        self.assertEqual(
+            genesis_manifest_hash(fixture),
+            "5bc1332794746387f6a829d30b1bd47d414b9ab42131f87044ec78a1968a5150",
+        )
+
     def test_manifest_is_deterministic_and_hash_is_stable(self):
         first = manifest()
         second = manifest()
