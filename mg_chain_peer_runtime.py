@@ -42,8 +42,8 @@ class PeerNodeRuntime:
         self, *, signing_key, trusted_peers, replay_guard,
         max_connections=8, handshake_timeout=5, idle_timeout=15,
         sync_provider=None, vote_handler=None, received_vote_store=None,
-        validator_public_keys=None, admission_controller=None,
-        version_negotiation=None,
+        received_vote_store_v3=None, validator_public_keys=None,
+        admission_controller=None, version_negotiation=None,
     ):
         if type(max_connections) is not int or not 1 <= max_connections <= 32:
             raise PeerRuntimeError("max_connections must be between 1 and 32")
@@ -60,6 +60,7 @@ class PeerNodeRuntime:
         self.sync_provider = sync_provider
         self.vote_handler = vote_handler
         self.received_vote_store = received_vote_store
+        self.received_vote_store_v3 = received_vote_store_v3
         if admission_controller is not None and not all(
             callable(getattr(admission_controller, name, None))
             for name in ("acquire_connection", "release_connection", "allow_message")
@@ -93,6 +94,12 @@ class PeerNodeRuntime:
                 raise PeerRuntimeError("received_vote_store must be a durable ReceivedVoteStore")
             if vote_handler is not None:
                 raise PeerRuntimeError("Configure either received_vote_store or vote_handler, not both")
+        if received_vote_store_v3 is not None:
+            from mg_chain_received_votes_v3 import V3ReceivedVoteStore
+            if not isinstance(received_vote_store_v3, V3ReceivedVoteStore):
+                raise PeerRuntimeError(
+                    "received_vote_store_v3 must be a durable V3ReceivedVoteStore"
+                )
         if validator_public_keys is not None and not isinstance(validator_public_keys, dict):
             raise PeerRuntimeError("validator_public_keys must be a mapping")
         if received_vote_store is not None:
@@ -279,6 +286,51 @@ class PeerNodeRuntime:
                     "vote_count": details.get("vote_count"),
                     "quorum_required": details.get("quorum_required"),
                     "quorum_reached": bool(details.get("quorum_reached", False)),
+                    "finalized": False,
+                }
+            elif (isinstance(message, dict)
+                  and set(message) == {"type", "vote"}
+                  and message.get("type") == "PHASE_VOTE_V3"):
+                if self.received_vote_store_v3 is None:
+                    raise PeerProtocolError("V3 phase-vote relay is not configured")
+                vote = message["vote"]
+                if not isinstance(vote, dict):
+                    raise PeerProtocolError("Malformed V3 phase vote relay")
+                try:
+                    outcome = self.received_vote_store_v3.add_vote(
+                        vote, authenticated_peer_id=peer_id
+                    )
+                    matching_votes = self.received_vote_store_v3.get_votes(
+                        height=vote["height"],
+                        round_number=vote["round"],
+                        phase=vote["phase"],
+                        block_hash=vote["block_hash"],
+                        parent_hash=vote["parent_hash"],
+                    )
+                except Exception as error:
+                    raise PeerProtocolError(
+                        "V3 durable vote journal rejected the vote"
+                    ) from error
+
+                response = {
+                    "type": "VOTE_ACK_V3",
+                    "accepted": True,
+                    "validator_id": vote["validator_id"],
+                    "phase": vote["phase"],
+                    "duplicate": outcome["duplicate"],
+                    "vote_count": len(matching_votes),
+                    "quorum_required": self.received_vote_store_v3.quorum,
+                    "quorum_reached": (
+                        len(matching_votes)
+                        >= self.received_vote_store_v3.quorum
+                    ),
+                    "validator_set_epoch": (
+                        self.received_vote_store_v3.validator_set_epoch
+                    ),
+                    "validator_set_hash": (
+                        self.received_vote_store_v3.validator_set_hash
+                    ),
+                    "committed": False,
                     "finalized": False,
                 }
             elif (isinstance(message, dict) and set(message) == {"type", "from_height", "max_blocks"}
@@ -519,6 +571,106 @@ async def send_phase_vote(
         }
     except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
         raise PeerRuntimeError("Peer phase-vote relay failed") from error
+    finally:
+        if writer is not None:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
+
+async def send_phase_vote_v3(
+    host, port, vote, *, signing_key, trusted_servers, timeout=5,
+):
+    """Relay one signed V3 vote to an authenticated loopback peer.
+
+    Acknowledgement reports durable evidence acceptance and quorum observation
+    only. It never means that a block was committed or finalized.
+    """
+    host = _loopback_address(host)
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise PeerRuntimeError("port must be an integer from 1 to 65535")
+    if type(timeout) not in (int, float) or not 0.5 <= timeout <= 60:
+        raise PeerRuntimeError("timeout must be between 0.5 and 60 seconds")
+    if not isinstance(vote, dict):
+        raise PeerRuntimeError("vote must be a signed V3 phase-vote object")
+
+    writer = None
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, limit=65536),
+            timeout=float(timeout),
+        )
+        hello = create_hello(signing_key)
+        await asyncio.wait_for(
+            write_frame(writer, hello), timeout=float(timeout)
+        )
+        challenge = await asyncio.wait_for(
+            read_frame(reader), timeout=float(timeout)
+        )
+        verify_challenge(hello, challenge, trusted_servers)
+        auth = create_auth(signing_key, hello, challenge)
+        await asyncio.wait_for(
+            write_frame(writer, auth), timeout=float(timeout)
+        )
+        ack = await asyncio.wait_for(
+            read_frame(reader), timeout=float(timeout)
+        )
+        verify_ack(hello, challenge, ack, trusted_servers)
+
+        await asyncio.wait_for(write_frame(writer, {
+            "type": "PHASE_VOTE_V3", "vote": vote,
+        }), timeout=float(timeout))
+        response = await asyncio.wait_for(
+            read_frame(reader), timeout=float(timeout)
+        )
+
+        required_ack = {
+            "type", "accepted", "validator_id", "phase", "duplicate",
+            "vote_count", "quorum_required", "quorum_reached",
+            "validator_set_epoch", "validator_set_hash",
+            "committed", "finalized",
+        }
+        if (
+            not isinstance(response, dict)
+            or set(response) != required_ack
+            or response.get("type") != "VOTE_ACK_V3"
+            or response.get("accepted") is not True
+            or response.get("validator_id") != vote.get("validator_id")
+            or response.get("phase") != vote.get("phase")
+            or type(response.get("duplicate")) is not bool
+            or type(response.get("vote_count")) is not int
+            or response["vote_count"] < 1
+            or type(response.get("quorum_required")) is not int
+            or response["quorum_required"] < 1
+            or type(response.get("quorum_reached")) is not bool
+            or type(response.get("validator_set_epoch")) is not int
+            or response["validator_set_epoch"] != vote.get("validator_set_epoch")
+            or response.get("validator_set_hash") != vote.get("validator_set_hash")
+            or response.get("committed") is not False
+            or response.get("finalized") is not False
+        ):
+            raise PeerRuntimeError(
+                "Peer rejected or malformed V3 phase-vote acknowledgement"
+            )
+
+        return {
+            "authenticated": True,
+            "accepted": True,
+            "server_peer_id": challenge["server_peer_id"],
+            "validator_id": response["validator_id"],
+            "phase": response["phase"],
+            "duplicate": response["duplicate"],
+            "vote_count": response["vote_count"],
+            "quorum_required": response["quorum_required"],
+            "quorum_reached": response["quorum_reached"],
+            "validator_set_epoch": response["validator_set_epoch"],
+            "validator_set_hash": response["validator_set_hash"],
+            "committed": False,
+            "finalized": False,
+        }
+    except (asyncio.TimeoutError, OSError, PeerProtocolError) as error:
+        raise PeerRuntimeError("Peer V3 phase-vote relay failed") from error
     finally:
         if writer is not None:
             writer.close()
