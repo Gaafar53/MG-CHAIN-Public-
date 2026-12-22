@@ -40,15 +40,19 @@ class SwarmTrendAnalyzer:
                 )
             ratio = snapshot.get("connection_ratio")
             health = snapshot.get("health")
-            if (
-                type(ratio) not in (int, float)
-                or not math.isfinite(ratio)
-                or not 0.0 <= ratio <= 1.0
-            ):
+            try:
+                valid_ratio = (
+                    type(ratio) in (int, float)
+                    and math.isfinite(ratio)
+                    and 0.0 <= ratio <= 1.0
+                )
+            except (OverflowError, TypeError, ValueError):
+                valid_ratio = False
+            if not valid_ratio:
                 raise SwarmAnalysisError(
                     f"snapshot {index} has an invalid connection_ratio"
                 )
-            if health not in self.VALID_HEALTH:
+            if not isinstance(health, str) or health not in self.VALID_HEALTH:
                 raise SwarmAnalysisError(
                     f"snapshot {index} has an invalid health state"
                 )
