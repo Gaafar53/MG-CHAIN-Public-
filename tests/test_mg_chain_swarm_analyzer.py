@@ -78,5 +78,49 @@ class SwarmTrendAnalyzerTests(unittest.TestCase):
             self.analyzer.analyze(None)
 
 
+    def test_rejects_extremely_large_integer_ratio(self):
+        with self.assertRaises(SwarmAnalysisError):
+            self.analyzer.analyze([{
+                "connection_ratio": 10 ** 10000,
+                "health": "NORMAL",
+            }])
+
+    def test_rejects_non_string_health_values(self):
+        for health in (None, 1, [], {}, True):
+            with self.subTest(health=health):
+                with self.assertRaises(SwarmAnalysisError):
+                    self.analyzer.analyze([{
+                        "connection_ratio": 0.2,
+                        "health": health,
+                    }])
+
+    def test_rejects_infinite_ratios(self):
+        for ratio in (float("inf"), float("-inf")):
+            with self.subTest(ratio=ratio):
+                with self.assertRaises(SwarmAnalysisError):
+                    self.analyzer.analyze([{
+                        "connection_ratio": ratio,
+                        "health": "NORMAL",
+                    }])
+
+    def test_rejects_missing_snapshot_fields(self):
+        for snapshot in (
+            {},
+            {"connection_ratio": 0.2},
+            {"health": "NORMAL"},
+        ):
+            with self.subTest(snapshot=snapshot):
+                with self.assertRaises(SwarmAnalysisError):
+                    self.analyzer.analyze([snapshot])
+
+    def test_accepts_exact_snapshot_limit(self):
+        history = [
+            {"connection_ratio": 0.2, "health": "NORMAL"}
+        ] * self.analyzer.MAX_SNAPSHOTS
+
+        result = self.analyzer.analyze(history)
+        self.assertEqual(result["samples"], self.analyzer.MAX_SNAPSHOTS)
+
+
 if __name__ == "__main__":
     unittest.main()
