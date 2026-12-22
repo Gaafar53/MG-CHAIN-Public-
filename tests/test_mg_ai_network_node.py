@@ -33,6 +33,17 @@ class LocalAINodeTests(unittest.TestCase):
             self.assertEqual(len(events), 2)
             self.assertEqual(events[0]["payload"]["prompt"], "three")
 
+    def test_rejects_event_limit_above_capacity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            node = LocalAINode(
+                Path(tmp) / "node.db",
+                lambda prompt: "ok",
+                node_id="phone-a",
+                max_events=2,
+            )
+            with self.assertRaises(ValueError):
+                node.recent_events(3)
+
     def test_rejects_invalid_model_and_prompt(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(TypeError):

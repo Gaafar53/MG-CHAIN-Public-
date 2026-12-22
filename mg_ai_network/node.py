@@ -110,8 +110,10 @@ class LocalAINode:
         self._record("LOCAL_INFERENCE", {"prompt": prompt, "response": response})
         return response
 
-    def recent_events(self, limit: int = 50) -> list[dict[str, object]]:
+    def recent_events(self, limit: int | None = None) -> list[dict[str, object]]:
         """Return recent local events; no data is transmitted to other devices."""
+        if limit is None:
+            limit = min(50, self.max_events)
         if type(limit) is not int or not 1 <= limit <= self.max_events:
             raise ValueError("limit must be between 1 and max_events")
         with self._connect() as db:
