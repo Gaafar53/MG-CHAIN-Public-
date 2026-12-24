@@ -34,6 +34,18 @@ class _EchoRuntime:
                 pass
 
 
+class _QuietRuntime:
+    async def _handle_connection(self, reader, writer):
+        try:
+            await reader.read(1)
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
+
+
 class TLSPeerAdapterTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -89,6 +101,27 @@ class TLSPeerAdapterTests(unittest.TestCase):
                         await writer.wait_closed()
                     except OSError:
                         pass
+            finally:
+                server.close()
+                await server.wait_closed()
+
+        asyncio.run(exercise())
+
+    def test_client_adapter_rejects_revoked_server_certificate(self):
+        async def exercise():
+            server = await start_tls_peer_server(
+                _QuietRuntime(), ssl_context=self.server_context,
+                trusted_client_fingerprints=self.pins,
+            )
+            try:
+                port = server.sockets[0].getsockname()[1]
+                with self.assertRaises(TLSPeerTransportError):
+                    await open_tls_peer_connection(
+                        "127.0.0.1", port, ssl_context=self.client_context,
+                        server_hostname="localhost",
+                        trusted_server_fingerprints=self.pins,
+                        revoked_server_fingerprints=set(self.pins),
+                    )
             finally:
                 server.close()
                 await server.wait_closed()

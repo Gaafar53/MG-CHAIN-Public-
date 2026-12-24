@@ -11,6 +11,8 @@
 - Synchronization responses are candidate data only. The receiving side must validate entries locally; the runtime does not select forks or replace canonical state.
 - Validator certificates can be checked and recorded, but the current implementation does not establish finality or commit blocks to canonical state.
 - Experimental consensus foundations include fixed validator-set/quorum rules, signed PREVOTE/PRECOMMIT phases, a local PREVOTE gate, PRECOMMIT certificate verification, a durable PREVOTE-quorum lock store, signed round-change reports with durable anti-equivocation, and a durable round counter advanced only by a verified round-change quorum. These components remain local foundations; they do not provide a complete distributed BFT protocol, safe cross-round proposal selection, canonical commit, or finality.
+- The protocol-v2 transfer candidate currently identifies a sender by an account string but does not verify a transaction signature or prove control of that account. It must not be used for public transfers until a versioned account/key binding, signed-transaction format, and adversarial verification tests are reviewed.
+- An isolated V4 candidate now derives addresses from P-256 public keys, verifies domain-separated low-S transfer signatures, executes transfers in memory, and validates signed block envelopes. Certified staging, candidate storage, and deterministic recovery can extend beyond height 1 when the caller supplies the expected parent hash and parent state. Recovery compares that external state anchor with the stored parent state and re-executes the child, but does not authenticate the ancestry that binds the supplied parent state to its block hash; callers must independently validate that link. Optional PREVOTE/PRECOMMIT certificates remain quorum evidence only. A separate local SQLite vote journal persists one target per height and phase before returning a vote. These components are not integrated with a V4 consensus state machine; local database rollback/replacement is not prevented. Canonical commit, canonical-chain recovery, and peer networking remain absent. Genesis is not frozen; transaction authentication remains a blocked release gate.
 - Local SQLite state can still be altered or rolled back by a device administrator.
 
 ## Implemented experimental peer primitives
@@ -37,7 +39,7 @@ Do not expose the experimental runtime as a public service.
 
 ### 1. Deterministic protocol and state machine
 - Specify versioned wire messages, framing, size limits, timeouts, replay protection, and protocol negotiation.
-- Specify signed transactions, nonce handling, chain-ID enforcement, and deterministic state transitions.
+- Define and verify signed transactions, cryptographic account ownership, nonce handling, chain-ID/domain separation, and deterministic state transitions; unsigned sender strings must never authorize transfers.
 - Add clean-checkout CI tests for every consensus-critical rule.
 
 ### 2. Multi-peer networking

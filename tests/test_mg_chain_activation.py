@@ -18,6 +18,13 @@ class ActivationGateTests(unittest.TestCase):
         self.assertTrue(report.ready)
         self.assertEqual(report.blockers, ())
 
+    def test_transaction_authentication_is_required_for_public_testnet(self):
+        gates = {name: True for name in REQUIRED_GATES}
+        gates["transaction_authentication_reviewed"] = False
+        report = check_activation(gates, environment="public-testnet")
+        self.assertFalse(report.ready)
+        self.assertIn("transaction_authentication_reviewed", report.blockers)
+
     def test_mainnet_requires_external_audit(self):
         gates = {name: True for name in REQUIRED_GATES}
         report = check_activation(gates, environment="mainnet")

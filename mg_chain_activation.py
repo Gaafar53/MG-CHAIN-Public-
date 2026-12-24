@@ -10,6 +10,7 @@ from dataclasses import dataclass
 REQUIRED_GATES = (
     "genesis_frozen",
     "numeric_v2_migrated",
+    "transaction_authentication_reviewed",
     "secure_transport_reviewed",
     "peer_discovery_reviewed",
     "independent_validators_tested",

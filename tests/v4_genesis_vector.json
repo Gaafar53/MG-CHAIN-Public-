@@ -1,0 +1,20 @@
+{
+  "public_keys_der_base64": {
+    "alice": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbksgV0ryn2qqXYl89gHcCp+uJ7C/8qHai0m7nZJg6Wlh1JbuqGxPJkbX6q0IlrHSPpN8VO/QRlnArDxYr6FiEw==",
+    "bob": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOSxLuj5hBiREV9Udu0ahmNYrlTvvKUoTNpIOY8xJQM3lDIIa1q+EnbPD179rWUyR/P2GeVaIIglf3tWChxRr0g=="
+  },
+  "manifest": {
+    "network": "MG-CHAIN",
+    "chain_id": 7737005,
+    "protocol_version": 4,
+    "total_supply": "1000",
+    "allocations": {
+      "mg4-36c6232ed072dcdcb81bbc58396f61918d1a29075c7b4bc59929323fed5e012d": "300",
+      "mg4-c088696d11546bcfee079bfa5ee4460426b1e6b8976a48e693e9f9f45a19730d": "700"
+    }
+  },
+  "expected": {
+    "genesis_hash": "9312f7ec7980f406fe068f67654cf8a17f0d8e08864812dd0a288da58bc1c375",
+    "state_root": "b8af984182017bfc7df2565245f8482302cfdea62cd9265a4e10279f7beb6b1f"
+  }
+}

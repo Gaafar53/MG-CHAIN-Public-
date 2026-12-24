@@ -78,6 +78,49 @@ class PeerTLSTransportTests(unittest.TestCase):
                 self.der, {self.fingerprint: self.peer_id}, {self.fingerprint}
             )
 
+    def test_certificate_rotation_allows_overlap_then_revokes_old_pin(self):
+        next_cert = self.root / "next-identity.pem"
+        next_key = self.root / "next-identity.key"
+        subprocess.run(
+            [
+                "openssl", "req", "-x509", "-newkey", "rsa:2048",
+                "-keyout", str(next_key), "-out", str(next_cert),
+                "-sha256", "-days", "2", "-nodes",
+                "-subj", "/CN=localhost",
+                "-addext", "subjectAltName=DNS:localhost",
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        next_der_value = ssl.PEM_cert_to_DER_cert(next_cert.read_text())
+        next_der = (
+            bytes.fromhex(next_der_value)
+            if isinstance(next_der_value, str) else next_der_value
+        )
+        next_fingerprint = hashlib.sha256(next_der).hexdigest()
+
+        overlap = {
+            self.fingerprint: self.peer_id,
+            next_fingerprint: self.peer_id,
+        }
+        self.assertEqual(
+            verify_peer_certificate(next_der, overlap), self.peer_id
+        )
+        self.assertEqual(
+            verify_peer_certificate(self.der, overlap), self.peer_id
+        )
+
+        new_only = {next_fingerprint: self.peer_id}
+        with self.assertRaisesRegex(PeerTLSConfigError, "revoked"):
+            verify_peer_certificate(
+                self.der, new_only, {self.fingerprint}
+            )
+        self.assertEqual(
+            verify_peer_certificate(
+                next_der, new_only, {self.fingerprint}
+            ),
+            self.peer_id,
+        )
+
     def test_malformed_revocation_set_is_rejected(self):
         with self.assertRaises(PeerTLSConfigError):
             verify_peer_certificate(
