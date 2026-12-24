@@ -136,6 +136,8 @@ Keep the generated `.mg_chain_node_identity.pem` private. It is excluded by `.gi
 - [Round-change lock-proof safety review](docs/ROUND_CHANGE_SAFETY_REVIEW.md)
 
 - [Production readiness checklist](docs/PRODUCTION_READINESS.md)
+- [Multi-host network test design](docs/MULTI_HOST_NETWORK_TEST_DESIGN.md)
+- [Fail-closed multi-host configuration boundary](mg_chain_multi_host_boundary.py)
 - [Validator status and limitations](docs/VALIDATOR_STATUS.md)
 - [Contribution guidelines](CONTRIBUTING.md)
 - [Security reporting policy](SECURITY.md)
